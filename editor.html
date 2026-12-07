@@ -49,6 +49,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <div class="seg"><button id="mSetup">Montaje</button><button id="mAnim" class="on">Animar</button></div>
   <span id="setupTools" style="display:none" class="seg"><button id="tBone" class="on" title="Arrastra el hueso para moverlo; arrastra su punta para girarlo y cambiar el largo">Mover huesos</button><button id="tImg" title="Arrastra una imagen para moverla respecto a su hueso">Mover imagen</button></span>
   <label id="compWrap" style="display:none;color:var(--mute)" title="Al mover un hueso, las imágenes y los huesos hijos se quedan donde están"><input type="checkbox" id="comp" checked> Imágenes fijas</label>
+  <button id="bScale" style="display:none" title="Multiplica el tamaño de todos los huesos y movimientos (para ajustarlo a tus dibujos)">Escalar esqueleto…</button>
   <button id="bUndo" title="Ctrl+Z">↶</button><button id="bRedo" title="Ctrl+Shift+Z">↷</button>
   <span class="sp"></span>
   <button id="bImport">Importar PNGs</button>
@@ -526,7 +527,7 @@ function refreshPanels(light){
   // anim
   const A=anim();$('aFps').value=A?A.fps:'';$('aFrames').value=A?A.frames:'';$('aLoop').checked=!!(A&&A.loop);
   if(!light){const al=$('animList');al.innerHTML='';for(const n in P.anims)al.append(el('div',{class:'it'+(n===cur.anim?' sel':''),onclick:()=>{cur.anim=n;cur.frame=0;cur.t=0;refreshAll()}},el('span',{textContent:n+'  ·  '+P.anims[n].frames+'f'+(P.anims[n].loop?' ⟳':'')})))}
-  $('mSetup').classList.toggle('on',cur.mode==='setup');$('setupTools').style.display=$('compWrap').style.display=cur.mode==='setup'?'':'none';
+  $('mSetup').classList.toggle('on',cur.mode==='setup');$('bScale').style.display=$('setupTools').style.display=$('compWrap').style.display=cur.mode==='setup'?'':'none';
   $('tBone').classList.toggle('on',setupTool==='bone');$('tImg').classList.toggle('on',setupTool==='img');$('mAnim').classList.toggle('on',cur.mode==='anim');
 }
 let replaceTarget=null;
@@ -742,6 +743,10 @@ async function exportSpine(){
 
 // ================= Botones =================
 $('mSetup').onclick=()=>{cur.mode='setup';if(cur.playing)togglePlay();refreshAll()};
+$('bScale').onclick=()=>{const v=parseFloat(prompt('Factor de escala del esqueleto (ej. 2 = el doble, 0.5 = la mitad)','2'));if(!v||v<=0)return;pushUndo();
+  for(const b of P.bones){b.x*=v;b.y*=v;b.len*=v}for(const p of Object.values(P.parts))if(p.mesh)p.mesh.blend*=v;
+  for(const A of Object.values(P.anims))for(const bn in A.bones)for(const k of A.bones[bn]){k.x*=v;k.y*=v}
+  view.z/=v;refreshAll();dirty()};
 $('tBone').onclick=()=>{setupTool='bone';refreshPanels()};$('tImg').onclick=()=>{setupTool='img';refreshPanels()};
 $('mAnim').onclick=()=>{cur.mode='anim';refreshAll()};
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;
