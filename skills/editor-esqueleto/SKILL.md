@@ -1,11 +1,11 @@
 ---
 name: editor-esqueleto
-description: Usar el editor web de animación 2D por esqueleto (repo 2d-sprite-generator) para preparar partes PNG, montar el personaje, crear o corregir animaciones en .skel.json y exportar atlas para SpriteKit, Phaser o Spine.
+description: Usar el editor web de animación 2D por esqueleto (repo sprite-generator) para preparar partes PNG, montar el personaje, crear o corregir animaciones en .skel.json y exportar atlas para SpriteKit, Phaser o Spine.
 ---
 
 # Editor de esqueleto 2D
 
-El editor es un único archivo, `editor.html`, en la raíz del repo `RobertCalbul/2d-sprite-generator`. Tiene un personaje separado en partes PNG, huesos con pivotes y animaciones guardadas como keyframes. El atlas no se dibuja nunca: se exporta desde el editor.
+El editor es un único archivo, `editor.html`, en la raíz del repo `RobertCalbul/sprite-generator`. Tiene un personaje separado en partes PNG, huesos con pivotes y animaciones guardadas como keyframes. El atlas no se dibuja nunca: se exporta desde el editor.
 
 Guía para el artista: `docs/guia-partes.md`. Ejemplo de entrada: `ejemplo/partes/`.
 
