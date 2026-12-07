@@ -13,3 +13,7 @@ idle, walk, run, jump, fall, attack, hit, death.
 - **Articulaciones limpias**: extremos redondeados centrados en el pivote, orden Z por pose (key de orden Z) y "Unir … (malla)" para que codo/rodilla se doblen con skinning.
 - **Exportar**: SpriteKit (`.atlas` en zip + `_anims.json`), atlas PNG+JSON genérico (Phaser), Spine 4.1.
 - Guardar/Abrir proyecto `.skel.json` (incluye las imágenes). Autoguardado en el navegador.
+
+## Documentación
+- [Guía para preparar las partes PNG](docs/guia-partes.md)
+- [Skill para Claude: usar el editor](skills/editor-esqueleto/SKILL.md)
