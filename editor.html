@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Editor de esqueleto 2D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#16181d;--panel:#1f222a;--panel2:#272b35;--line:#353a47;--text:#e6e8ee;--mute:#8a90a0;--acc:#ffb547;--acc2:#5fd1ff;--key:#ffcf5a;--red:#ff6b6b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:12px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:230px 1fr 250px;grid-template-rows:40px 1fr 230px;height:100vh}
+header{grid-column:1/4;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:13px;margin:0 10px 0 0;color:var(--acc)}
+.sp{flex:1}
+button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:4px 8px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#1b1b1b;border-color:var(--acc)}
+input[type=number]{width:56px}input[type=text]{width:100%}
+.seg{display:inline-flex}.seg button{border-radius:0}.seg button:first-child{border-radius:5px 0 0 5px}.seg button:last-child{border-radius:0 5px 5px 0}
+aside{background:var(--panel);overflow:auto;padding:8px;border-right:1px solid var(--line)}
+aside.r{border-right:0;border-left:1px solid var(--line)}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:12px 0 6px}
+h3:first-child{margin-top:2px}
+.list{border:1px solid var(--line);border-radius:6px;max-height:260px;overflow:auto;background:var(--bg)}
+.it{display:flex;align-items:center;gap:4px;padding:3px 6px;cursor:pointer;white-space:nowrap}
+.it:hover{background:var(--panel2)}.it.sel{background:#3a3220;color:var(--acc)}
+.it .x{margin-left:auto;display:flex;gap:2px}.it .x button{padding:0 5px;font-size:11px}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap}
+.row label{color:var(--mute);min-width:28px}
+.hint{color:var(--mute);font-size:11px;margin-top:6px}
+#view{position:relative;background:#101216;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#hud{position:absolute;left:8px;top:6px;color:var(--mute);pointer-events:none;font-size:11px}
+#tl{grid-column:1/4;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column}
+#tlbar{display:flex;gap:6px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#tlwrap{flex:1;overflow:auto;position:relative}
+#tlc{display:block}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:9}
+.modal>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:340px;max-width:520px}
+.modal h2{margin:0 0 10px;font-size:14px}
+.chk{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin:6px 0}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:10px}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Esqueleto 2D</h1>
+  <div class="seg"><button id="mSetup">Montaje</button><button id="mAnim" class="on">Animar</button></div>
+  <button id="bUndo" title="Ctrl+Z">↶</button><button id="bRedo" title="Ctrl+Shift+Z">↷</button>
+  <span class="sp"></span>
+  <button id="bImport">Importar PNGs</button>
+  <button id="bNew">Nuevo</button>
+  <button id="bOpen">Abrir</button>
+  <button id="bSave">Guardar proyecto</button>
+  <button id="bExport" style="border-color:var(--acc)">Exportar…</button>
+  <input type="file" id="fPng" accept="image/png,image/*" multiple hidden>
+  <input type="file" id="fProj" accept=".json,application/json" hidden>
+</header>
+
+<aside>
+  <h3>Huesos</h3>
+  <div class="list" id="boneList"></div>
+  <div class="row"><button id="bAddBone">+ Hijo</button><button id="bDelBone">Borrar</button><button id="bRenBone">Renombrar</button></div>
+  <div id="boneProps"></div>
+  <h3>Orden de capas (Z)</h3>
+  <div class="list" id="slotList"></div>
+  <div class="hint" id="zHint"></div>
+</aside>
+
+<div id="view"><canvas id="cv"></canvas><div id="hud"></div></div>
+
+<aside class="r">
+  <h3>Animaciones</h3>
+  <div class="list" id="animList"></div>
+  <div class="row"><button id="bAddAnim">+ Nueva</button><button id="bDupAnim">Duplicar</button><button id="bRenAnim">Renombrar</button><button id="bDelAnim">Borrar</button></div>
+  <div class="row"><label>FPS</label><input type="number" id="aFps" min="1" max="60"><label>Frames</label><input type="number" id="aFrames" min="1" max="240"></div>
+  <div class="row"><label>Bucle</label><input type="checkbox" id="aLoop"></div>
+  <h3>Parte (imagen)</h3>
+  <div id="partProps"></div>
+  <h3>Ayuda</h3>
+  <div class="hint">
+    <b>Animar:</b> arrastra un hueso para rotarlo (crea key). <kbd>Shift</kbd>+arrastrar extremo = IK de 2 huesos (mano/pie). <kbd>Alt</kbd>+arrastrar o raíz = mover.<br>
+    <b>Montaje:</b> arrastra el círculo de la articulación para mover el pivote, el resto para rotar; <kbd>Shift</kbd> cambia el largo; <kbd>Ctrl</kbd>+arrastrar mueve la imagen respecto al hueso.<br>
+    Rueda = zoom, arrastrar fondo = mover vista.<br>
+    <kbd>Espacio</kbd> play · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>K</kbd> key · <kbd>Supr</kbd> borrar key · <kbd>Ctrl+C/V</kbd> copiar pose · <kbd>M</kbd> pegar espejada (I↔D)
+  </div>
+</aside>
+
+<div id="tl">
+  <div id="tlbar">
+    <button id="bPlay">▶</button>
+    <span id="fLabel">0 / 0</span>
+    <button id="bKey" title="K">◆ Key</button>
+    <button id="bDelKey">Borrar key</button>
+    <button id="bCopy">Copiar pose</button><button id="bPaste">Pegar</button><button id="bPasteM">Pegar espejada</button>
+    <label style="color:var(--mute)">Curva</label>
+    <select id="ease"><option value="smooth">suave</option><option value="linear">lineal</option><option value="step">escalón</option></select>
+    <label style="color:var(--mute)"><input type="checkbox" id="onion"> Papel cebolla</label>
+    <label style="color:var(--mute)"><input type="checkbox" id="showBones" checked> Huesos</label>
+    <label style="color:var(--mute)">Velocidad</label>
+    <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select>
+  </div>
+  <div id="tlwrap"><canvas id="tlc"></canvas></div>
+</div>
+</div>
+
+<div class="modal" id="exportModal"><div>
+  <h2>Exportar</h2>
+  <div class="hint">Animaciones a incluir:</div>
+  <div class="chk" id="exAnims"></div>
+  <div class="row"><label>Escala</label><select id="exScale"><option>0.5</option><option selected>1</option><option>2</option><option>3</option></select>
+  <label><input type="checkbox" id="exPixel"> Pixel art (sin suavizado)</label></div>
+  <div class="row"><label>Nombre</label><input type="text" id="exName" value="personaje" style="width:160px"></div>
+  <h3>Formatos</h3>
+  <div class="row"><button id="exSK">SpriteKit (.atlas en zip + anims.json)</button></div>
+  <div class="row"><button id="exAtlas">Atlas PNG + JSON (Phaser / genérico)</button></div>
+  <div class="row"><button id="exSpine">Spine 4.1 (json + atlas + png)</button></div>
+  <div class="hint">El atlas se genera desde las poses: si cambias un frame, solo vuelves a exportar.</div>
+  <div class="row" style="justify-content:flex-end"><button id="exClose">Cerrar</button></div>
+</div></div>
+
+<script>
+'use strict';
+// ================= Matemática =================
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const M={
+  trs(x,y,r,sx=1,sy=1){const c=Math.cos(r*D2R),s=Math.sin(r*D2R);return[c*sx,s*sx,-s*sy,c*sy,x,y]},
+  mul(m,n){return[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]]},
+  inv(m){const d=m[0]*m[3]-m[1]*m[2]||1e-9;return[m[3]/d,-m[1]/d,-m[2]/d,m[0]/d,(m[2]*m[5]-m[3]*m[4])/d,(m[1]*m[4]-m[0]*m[5])/d]},
+  ap(m,x,y){return[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]]},
+  rot(m){return Math.atan2(m[1],m[0])*R2D},
+  I:[1,0,0,1,0,0]
+};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const smooth=t=>t*t*(3-2*t);
+const deep=o=>JSON.parse(JSON.stringify(o));
+
+// ================= Personaje de ejemplo =================
+function capsule(len,r,fill,stroke,extra){
+  const pad=2,w=Math.ceil(len+2*r+pad*2),h=Math.ceil(2*r+pad*2);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  g.beginPath();g.moveTo(pad+r,pad);g.lineTo(pad+r+len,pad);g.arc(pad+r+len,pad+r,r,-Math.PI/2,Math.PI/2);
+  g.lineTo(pad+r,pad+2*r);g.arc(pad+r,pad+r,r,Math.PI/2,Math.PI*1.5);g.closePath();
+  g.fillStyle=fill;g.fill();g.lineWidth=2;g.strokeStyle=stroke;g.stroke();
+  if(extra)extra(g,pad,r,len);
+  return{url:c.toDataURL(),w,h,px:pad+r,py:pad+r};
+}
+function defaultProject(){
+  const bones=[
+    {name:'root',parent:null,x:0,y:-84,rot:0,len:0},
+    {name:'torso',parent:'root',x:0,y:0,rot:-90,len:46},
+    {name:'head',parent:'torso',x:50,y:0,rot:0,len:28},
+    {name:'armUpperR',parent:'torso',x:42,y:0,rot:180,len:28},
+    {name:'armLowerR',parent:'armUpperR',x:28,y:0,rot:0,len:26},
+    {name:'armUpperL',parent:'torso',x:42,y:0,rot:180,len:28},
+    {name:'armLowerL',parent:'armUpperL',x:28,y:0,rot:0,len:26},
+    {name:'legUpperR',parent:'root',x:0,y:0,rot:90,len:38},
+    {name:'legLowerR',parent:'legUpperR',x:38,y:0,rot:0,len:38},
+    {name:'footR',parent:'legLowerR',x:38,y:0,rot:-90,len:12},
+    {name:'legUpperL',parent:'root',x:0,y:0,rot:90,len:38},
+    {name:'legLowerL',parent:'legUpperL',x:38,y:0,rot:0,len:38},
+    {name:'footL',parent:'legLowerL',x:38,y:0,rot:-90,len:12},
+  ];
+  const near='#f2c48d',far='#c99a67',st='#3b2a1d',shirt='#5aa9e6',shirtF='#4682b4',pant='#4a4e69',pantF='#363950';
+  const P={},images={};
+  const add=(name,cap,ox=0,oy=0)=>{images[name]=cap.url;P[name]={w:cap.w,h:cap.h,px:cap.px,py:cap.py,ox,oy,rot:0,scale:1}};
+  add('torso',capsule(46,15,shirt,st));
+  add('head',capsule(6,15,near,st,(g,p,r,l)=>{g.fillStyle=st;g.beginPath();g.arc(p+r+l-2,p+r+6,2.6,0,7);g.fill();g.fillStyle='#3b2a1d';g.fillRect(p+r+l+4,p+r-12,4,8)}),12,0);
+  for(const s of['R','L']){const f=s==='R';
+    add('armUpper'+s,capsule(28,7,f?shirtF:shirt,st));
+    add('armLower'+s,capsule(26,6,f?far:near,st,(g,p,r,l)=>{g.beginPath();g.arc(p+r+l,p+r,r+1.5,0,7);g.fillStyle=f?far:near;g.fill();g.strokeStyle=st;g.stroke()}));
+    add('legUpper'+s,capsule(38,9,f?pantF:pant,st));
+    add('legLower'+s,capsule(38,8,f?pantF:pant,st));
+    add('foot'+s,capsule(12,6,'#2b2b2b',st),-2,-1);
+  }
+  const order=['armUpperR','armLowerR','legUpperR','legLowerR','footR','legUpperL','legLowerL','footL','torso','head','armUpperL','armLowerL'];
+  const boneOf={torso:'torso',head:'head'};
+  const slots=order.map(n=>({name:n,bone:boneOf[n]||n,part:n}));
+  return{version:1,bones,slots,parts:P,images,anims:defaultAnims()};
+}
+
+// ---- Catálogo de animaciones (offsets sobre la pose de montaje, grados / px) ----
+function defaultAnims(){
+  const A={};
+  const mk=(fps,frames,loop,keys,draw)=>{const bones={};
+    for(const [t,pose] of keys)for(const b in pose){const v=pose[b];(bones[b]=bones[b]||[]).push({t,rot:v[0]||0,x:v[1]||0,y:v[2]||0,sx:v[3]??1,sy:v[4]??1,ease:'smooth'})}
+    return{fps,frames,loop,bones,draw:draw||[]}};
+  A.idle=mk(12,24,true,[
+    [0,{root:[0,0,0],torso:[0],head:[0],armUpperL:[4],armUpperR:[-4],armLowerL:[-6],armLowerR:[-8],legUpperL:[-3],legLowerL:[5],legUpperR:[3],legLowerR:[2]}],
+    [12,{root:[0,0,2],torso:[2],head:[-3],armUpperL:[1],armUpperR:[-6],armLowerL:[-10],armLowerR:[-12],legUpperL:[-6],legLowerL:[11],legUpperR:[0],legLowerR:[7]}]]);
+  A.walk=mk(12,16,true,[
+    [0,{root:[0,0,0],torso:[4],head:[-2],legUpperL:[-26],legLowerL:[6],footL:[-6],legUpperR:[22],legLowerR:[14],footR:[18],armUpperL:[20],armLowerL:[-12],armUpperR:[-22],armLowerR:[-28]}],
+    [4,{root:[0,0,-3],torso:[6],head:[-3],legUpperL:[4],legLowerL:[4],footL:[0],legUpperR:[-10],legLowerR:[52],footR:[-10],armUpperL:[0],armLowerL:[-18],armUpperR:[0],armLowerR:[-18]}],
+    [8,{root:[0,0,0],torso:[4],head:[-2],legUpperL:[22],legLowerL:[14],footL:[18],legUpperR:[-26],legLowerR:[6],footR:[-6],armUpperL:[-22],armLowerL:[-28],armUpperR:[20],armLowerR:[-12]}],
+    [12,{root:[0,0,-3],torso:[6],head:[-3],legUpperL:[-10],legLowerL:[52],footL:[-10],legUpperR:[4],legLowerR:[4],footR:[0],armUpperL:[0],armLowerL:[-18],armUpperR:[0],armLowerR:[-18]}]]);
+  A.run=mk(14,12,true,[
+    [0,{root:[0,0,2],torso:[14],head:[-8],legUpperL:[-48],legLowerL:[22],footL:[-10],legUpperR:[34],legLowerR:[64],footR:[20],armUpperL:[42],armLowerL:[-84],armUpperR:[-52],armLowerR:[-80]}],
+    [3,{root:[0,0,-7],torso:[16],head:[-9],legUpperL:[-12],legLowerL:[30],footL:[0],legUpperR:[-6],legLowerR:[105],footR:[-10],armUpperL:[0],armLowerL:[-90],armUpperR:[-5],armLowerR:[-90]}],
+    [6,{root:[0,0,2],torso:[14],head:[-8],legUpperL:[34],legLowerL:[64],footL:[20],legUpperR:[-48],legLowerR:[22],footR:[-10],armUpperL:[-52],armLowerL:[-80],armUpperR:[42],armLowerR:[-84]}],
+    [9,{root:[0,0,-7],torso:[16],head:[-9],legUpperL:[-6],legLowerL:[105],footL:[-10],legUpperR:[-12],legLowerR:[30],footR:[0],armUpperL:[-5],armLowerL:[-90],armUpperR:[0],armLowerR:[-90]}]]);
+  A.jump=mk(12,10,false,[
+    [0,{root:[0,0,0,1,1],torso:[0],legUpperL:[0],legLowerL:[0],legUpperR:[0],legLowerR:[0],armUpperL:[0],armUpperR:[0]}],
+    [2,{root:[0,0,16,1.06,0.94],torso:[22],head:[-14],legUpperL:[-50],legLowerL:[92],footL:[-40],legUpperR:[-44],legLowerR:[86],footR:[-40],armUpperL:[40],armLowerL:[-10],armUpperR:[34],armLowerR:[-10]}],
+    [4,{root:[0,0,-14,0.94,1.08],torso:[-4],head:[2],legUpperL:[6],legLowerL:[4],footL:[30],legUpperR:[14],legLowerR:[10],footR:[30],armUpperL:[-160],armLowerL:[-10],armUpperR:[-145],armLowerR:[-15]}],
+    [7,{root:[0,0,-26,1,1],torso:[4],head:[0],legUpperL:[-40],legLowerL:[70],footL:[0],legUpperR:[-8],legLowerR:[46],footR:[10],armUpperL:[-120],armLowerL:[-30],armUpperR:[-100],armLowerR:[-40]}],
+    [9,{root:[0,0,-28,1,1],torso:[4],legUpperL:[-44],legLowerL:[76],legUpperR:[-10],legLowerR:[50],armUpperL:[-115],armUpperR:[-95]}]]);
+  A.fall=mk(12,8,true,[
+    [0,{root:[0,0,0],torso:[-4],head:[6],legUpperL:[-18],legLowerL:[40],footL:[10],legUpperR:[12],legLowerR:[30],footR:[16],armUpperL:[-120],armLowerL:[-20],armUpperR:[-140],armLowerR:[-30]}],
+    [4,{root:[0,0,0],torso:[-6],head:[8],legUpperL:[-22],legLowerL:[46],footL:[14],legUpperR:[8],legLowerR:[24],footR:[12],armUpperL:[-135],armLowerL:[-35],armUpperR:[-125],armLowerR:[-15]}]]);
+  A.attack=mk(14,10,false,[
+    [0,{root:[0,0,0],torso:[0],armUpperL:[-40],armLowerL:[-100],armUpperR:[-30],armLowerR:[-110],legUpperL:[-14],legLowerL:[10],legUpperR:[14],legLowerR:[6]}],
+    [3,{root:[0,-3,2],torso:[-12],head:[6],armUpperL:[25],armLowerL:[-125],armUpperR:[-45],armLowerR:[-100],legUpperL:[-18],legLowerL:[18],legUpperR:[18],legLowerR:[12]}],
+    [5,{root:[0,8,3],torso:[18],head:[-10],armUpperL:[-92],armLowerL:[-2],armUpperR:[10],armLowerR:[-120],legUpperL:[-30],legLowerL:[16],legUpperR:[26],legLowerR:[10],footL:[-10]}],
+    [6,{root:[0,9,3],torso:[20],head:[-10],armUpperL:[-94],armLowerL:[0],armUpperR:[12],armLowerR:[-120],legUpperL:[-30],legLowerL:[16],legUpperR:[26],legLowerR:[10],footL:[-10]}],
+    [9,{root:[0,0,0],torso:[0],head:[0],armUpperL:[-40],armLowerL:[-100],armUpperR:[-30],armLowerR:[-110],legUpperL:[-14],legLowerL:[10],legUpperR:[14],legLowerR:[6],footL:[0]}]]);
+  A.hit=mk(14,8,false,[
+    [0,{root:[0,0,0],torso:[0],head:[0],armUpperL:[0],armLowerL:[0],armUpperR:[0],armLowerR:[0]}],
+    [2,{root:[0,-9,2],torso:[-22],head:[-26],armUpperL:[30],armLowerL:[-40],armUpperR:[40],armLowerR:[-30],legUpperL:[-10],legLowerL:[14],legUpperR:[8],legLowerR:[10]}],
+    [7,{root:[0,0,0],torso:[0],head:[0],armUpperL:[0],armLowerL:[0],armUpperR:[0],armLowerR:[0],legUpperL:[0],legLowerL:[0],legUpperR:[0],legLowerR:[0]}]]);
+  A.death=mk(12,20,false,[
+    [0,{root:[0,0,0],torso:[0],head:[0],legUpperL:[0],legLowerL:[0],legUpperR:[0],legLowerR:[0],armUpperL:[0],armLowerL:[0],armUpperR:[0],armLowerR:[0]}],
+    [3,{root:[0,-6,2],torso:[-24],head:[-22],armUpperL:[35],armLowerL:[-30],armUpperR:[45],armLowerR:[-20],legUpperL:[-6],legLowerL:[12],legUpperR:[6],legLowerR:[10]}],
+    [9,{root:[-30,-14,26],torso:[-8],head:[-10],legUpperL:[-40],legLowerL:[90],footL:[0],legUpperR:[-20],legLowerR:[70],armUpperL:[-20],armLowerL:[-30],armUpperR:[10],armLowerR:[-20]}],
+    [14,{root:[-82,-20,70],torso:[-4],head:[-14],legUpperL:[-30],legLowerL:[40],legUpperR:[-14],legLowerR:[30],armUpperL:[-70],armLowerL:[-10],armUpperR:[-50],armLowerR:[-10]}],
+    [16,{root:[-90,-22,72],torso:[0],head:[-6],legUpperL:[-20],legLowerL:[24],legUpperR:[-8],legLowerR:[20],armUpperL:[-80],armLowerL:[-4],armUpperR:[-60],armLowerR:[-6]}],
+    [19,{root:[-90,-22,74],torso:[0],head:[-4],legUpperL:[-18],legLowerL:[20],legUpperR:[-6],legLowerR:[16],armUpperL:[-82],armLowerL:[0],armUpperR:[-62],armLowerR:[0]}]]);
+  // ejemplo de z por pose: al golpear, el brazo trasero pasa delante del torso
+  A.attack.draw=[];
+  for(const a of Object.values(A))for(const b in a.bones)for(const k of a.bones[b])if(a===A.death&&k.t>=9)k.ease='smooth';
+  return A;
+}
+
+// ================= Estado =================
+let P;                 // proyecto
+const IMG={};          // cache de imágenes por nombre de parte
+let cur={anim:'idle',frame:0,t:0,mode:'anim',bone:'torso',slot:null,playing:false};
+let view={x:0,y:0,z:2.2};
+let clip=null;
+const undoS=[],redoS=[];
+
+function snapshot(){const{images,...rest}=P;return JSON.stringify(rest)}
+function pushUndo(){undoS.push(snapshot());if(undoS.length>150)undoS.shift();redoS.length=0;dirty()}
+function restore(s){const imgs=P.images;P=JSON.parse(s);P.images=imgs;fixCur();refreshAll()}
+function undo(){if(!undoS.length)return;redoS.push(snapshot());restore(undoS.pop())}
+function redo(){if(!redoS.length)return;undoS.push(snapshot());restore(redoS.pop())}
+let saveT=null;
+function dirty(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('skel2d',JSON.stringify(P))}catch(e){console.warn('autosave',e)}},800)}
+
+function loadImages(){
+  const ps=[];
+  for(const n in P.images){if(IMG[n]&&IMG[n]._src===P.images[n])continue;
+    const im=new Image();im._src=P.images[n];ps.push(new Promise(r=>{im.onload=r;im.onerror=r}));im.src=P.images[n];IMG[n]=im}
+  return Promise.all(ps);
+}
+function setProject(p){P=p;P.anims=P.anims||{};for(const a of Object.values(P.anims))a.draw=a.draw||[];fixCur();return loadImages().then(refreshAll)}
+function fixCur(){if(!P.anims[cur.anim])cur.anim=Object.keys(P.anims)[0]||null;if(!bone(cur.bone))cur.bone=P.bones[0]&&P.bones[0].name;const A=anim();if(A&&cur.frame>=A.frames)cur.frame=0;cur.t=cur.frame}
+const bone=n=>P.bones.find(b=>b.name===n);
+const anim=()=>P.anims[cur.anim];
+const children=n=>P.bones.filter(b=>b.parent===n);
+
+// ================= Evaluación de poses =================
+function evalTrack(keys,t,frames,loop){
+  if(!keys||!keys.length)return null;
+  const n=keys.length;let k0,k1,t0,t1;
+  if(t<keys[0].t){ if(loop&&n>1){k0=keys[n-1];k1=keys[0];t0=k0.t-frames;t1=k1.t}else return keys[0]}
+  else if(t>=keys[n-1].t){ if(loop&&n>1){k0=keys[n-1];k1=keys[0];t0=k0.t;t1=k1.t+frames}else return keys[n-1]}
+  else{let i=0;while(i<n-1&&keys[i+1].t<=t)i++;k0=keys[i];k1=keys[i+1];t0=k0.t;t1=k1.t}
+  if(n===1)return keys[0];
+  let a=t1>t0?(t-t0)/(t1-t0):0;
+  if(k0.ease==='step')a=0;else if(k0.ease!=='linear')a=smooth(a);
+  const L=(p,q)=>p+(q-p)*a;
+  return{rot:L(k0.rot,k1.rot),x:L(k0.x,k1.x),y:L(k0.y,k1.y),sx:L(k0.sx??1,k1.sx??1),sy:L(k0.sy??1,k1.sy??1)};
+}
+const ZERO={rot:0,x:0,y:0,sx:1,sy:1};
+function offsetAt(A,bn,t){if(!A)return ZERO;return evalTrack(A.bones[bn],t,A.frames,A.loop)||ZERO}
+function drawOrderAt(A,t){
+  if(!A||!A.draw||!A.draw.length||cur.mode==='setup')return P.slots.map(s=>s.name);
+  let o=null;for(const d of A.draw)if(d.t<=t+1e-6)o=d.order;
+  if(!o)return P.slots.map(s=>s.name);
+  const known=new Set(P.slots.map(s=>s.name));o=o.filter(n=>known.has(n));
+  for(const s of P.slots)if(!o.includes(s.name))o.push(s.name);
+  return o;
+}
+function localOf(b,A,t){const o=(cur.mode==='setup'||!A)?ZERO:offsetAt(A,b.name,t);
+  return M.trs(b.x+o.x,b.y+o.y,b.rot+o.rot,(b.sx??1)*o.sx,(b.sy??1)*o.sy)}
+function computeWorld(A,t){const W={};for(const b of P.bones){const l=localOf(b,A,t);W[b.name]=b.parent?M.mul(W[b.parent],l):l}return W}
+function setupLocal(b){return M.trs(b.x,b.y,b.rot,b.sx??1,b.sy??1)}
+
+// ================= Partes y mallas =================
+function partMat(p){return M.mul(M.trs(p.ox,p.oy,p.rot,p.scale,p.scale),[1,0,0,1,-p.px,-p.py])}
+function meshData(slot,p){
+  // malla con skinning de 2 huesos (codo/rodilla). Vértices en espacio de imagen.
+  const A=bone(slot.bone),B=bone(p.mesh.bone2);if(!A||!B)return null;
+  const cols=p.mesh.cols||14,rows=p.mesh.rows||2,blend=p.mesh.blend??8;
+  const pm=partMat(p),invB=M.inv(setupLocal(B)),jx=B.x;
+  const V=[];
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+    const u=i/cols*p.w,v=j/rows*p.h;const a=M.ap(pm,u,v);const b=M.ap(invB,a[0],a[1]);
+    const wB=blend>0?smooth(clamp((a[0]-(jx-blend))/(2*blend),0,1)):(a[0]>=jx?1:0);
+    V.push({u,v,a,b,wB,i,j});
+  }
+  const T=[];const id=(i,j)=>j*(cols+1)+i;
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){T.push(id(i,j),id(i+1,j),id(i+1,j+1),id(i,j),id(i+1,j+1),id(i,j+1))}
+  return{V,T,cols,rows,A:A.name,B:B.name};
+}
+function texTri(g,img,x0,y0,x1,y1,x2,y2,u0,v0,u1,v1,u2,v2,ex){
+  const cx=(x0+x1+x2)/3,cy=(y0+y1+y2)/3;const e=(x,y)=>{const dx=x-cx,dy=y-cy,l=Math.hypot(dx,dy)||1;return[x+dx/l*ex,y+dy/l*ex]};
+  const p0=e(x0,y0),p1=e(x1,y1),p2=e(x2,y2);
+  g.save();g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.closePath();g.clip();
+  const du1=u1-u0,dv1=v1-v0,du2=u2-u0,dv2=v2-v0,det=du1*dv2-du2*dv1;
+  if(Math.abs(det)>1e-9){const dx1=x1-x0,dy1=y1-y0,dx2=x2-x0,dy2=y2-y0;
+    const a=(dx1*dv2-dx2*dv1)/det,c=(dx2*du1-dx1*du2)/det,b=(dy1*dv2-dy2*dv1)/det,d=(dy2*du1-dy1*du2)/det;
+    g.transform(a,b,c,d,x0-a*u0-c*v0,y0-b*u0-d*v0);g.drawImage(img,0,0)}
+  g.restore();
+}
+function meshWorld(md,W){const WA=W[md.A],WB=W[md.B];
+  return md.V.map(v=>{const pa=M.ap(WA,v.a[0],v.a[1]),pb=M.ap(WB,v.b[0],v.b[1]),w=v.wB;return[pa[0]*(1-w)+pb[0]*w,pa[1]*(1-w)+pb[1]*w]})}
+
+// ================= Render =================
+function renderPose(g,base,W,order,opt={}){
+  for(const sn of order){const s=P.slots.find(q=>q.name===sn);if(!s||!s.part)continue;
+    const p=P.parts[s.part],img=IMG[s.part];if(!p||!img||!img.complete)continue;
+    if(p.mesh){const md=meshData(s,p);if(!md||!W[md.B])continue;const pts=meshWorld(md,W);
+      g.setTransform(...base);const ex=0.5/(Math.hypot(base[0],base[1])||1);
+      for(let i=0;i<md.T.length;i+=3){const a=md.T[i],b=md.T[i+1],c=md.T[i+2];
+        texTri(g,img,pts[a][0],pts[a][1],pts[b][0],pts[b][1],pts[c][0],pts[c][1],md.V[a].u,md.V[a].v,md.V[b].u,md.V[b].v,md.V[c].u,md.V[c].v,ex)}
+      if(opt.wire){g.strokeStyle='#5fd1ff55';g.lineWidth=0.5/(Math.hypot(base[0],base[1]));g.beginPath();
+        for(let i=0;i<md.T.length;i+=3){const a=pts[md.T[i]],b=pts[md.T[i+1]],c=pts[md.T[i+2]];g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.lineTo(c[0],c[1]);g.closePath()}g.stroke()}
+    }else{const Wb=W[s.bone];if(!Wb)continue;g.setTransform(...M.mul(base,M.mul(Wb,partMat(p))));g.drawImage(img,0,0)}
+  }
+  g.setTransform(1,0,0,1,0,0);
+}
+function partCorners(W,order){const pts=[];
+  for(const sn of order){const s=P.slots.find(q=>q.name===sn);if(!s||!s.part)continue;const p=P.parts[s.part];if(!p)continue;
+    if(p.mesh){const md=meshData(s,p);if(md)pts.push(...meshWorld(md,W))}
+    else if(W[s.bone]){const m=M.mul(W[s.bone],partMat(p));for(const[u,v]of[[0,0],[p.w,0],[0,p.h],[p.w,p.h]])pts.push(M.ap(m,u,v))}}
+  return pts}
+
+const cv=document.getElementById('cv'),g=cv.getContext('2d');
+let onionC=document.createElement('canvas');
+function viewMat(){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;return[view.z*dpr,0,0,view.z*dpr,(r.width/2+view.x)*dpr,(r.height*0.68+view.y)*dpr]}
+function draw(){
+  const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
+  if(cv.width!==Math.round(r.width*dpr)||cv.height!==Math.round(r.height*dpr)){cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr)}
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
+  const V=viewMat();const A=anim();const t=cur.t;
+  // suelo y rejilla
+  g.setTransform(...V);g.lineWidth=1/view.z;g.strokeStyle='#ffffff10';
+  for(let x=-400;x<=400;x+=20){g.beginPath();g.moveTo(x,-300);g.lineTo(x,40);g.stroke()}
+  g.strokeStyle='#ffb54766';g.beginPath();g.moveTo(-400,0);g.lineTo(400,0);g.stroke();
+  // papel cebolla
+  if(document.getElementById('onion').checked&&A&&cur.mode==='anim'){
+    if(onionC.width!==cv.width||onionC.height!==cv.height){onionC.width=cv.width;onionC.height=cv.height}
+    const og=onionC.getContext('2d');
+    for(const[d,col]of[[-2,'#ff5a7a'],[2,'#4fd08a']]){let tt=t+d;if(A.loop)tt=(tt%A.frames+A.frames)%A.frames;else tt=clamp(tt,0,A.frames-1);
+      og.setTransform(1,0,0,1,0,0);og.clearRect(0,0,onionC.width,onionC.height);
+      renderPose(og,V,computeWorld(A,tt),drawOrderAt(A,tt));
+      og.globalCompositeOperation='source-atop';og.fillStyle=col;og.fillRect(0,0,onionC.width,onionC.height);og.globalCompositeOperation='source-over';
+      g.setTransform(1,0,0,1,0,0);g.globalAlpha=0.28;g.drawImage(onionC,0,0);g.globalAlpha=1}
+  }
+  const W=computeWorld(A,t);
+  renderPose(g,V,W,drawOrderAt(A,t),{wire:cur.mode==='setup'});
+  if(document.getElementById('showBones').checked)drawBones(V,W);
+  document.getElementById('hud').textContent=(cur.mode==='setup'?'MONTAJE · pose base':'ANIMAR · '+(cur.anim||'-')+' · frame '+Math.floor(t))+(cur.bone?' · hueso: '+cur.bone:'');
+}
+function drawBones(V,W){
+  g.setTransform(...V);const z=view.z;
+  for(const b of P.bones){const m=W[b.name];const o=M.ap(m,0,0),tip=M.ap(m,b.len,0);const sel=b.name===cur.bone;
+    const dx=tip[0]-o[0],dy=tip[1]-o[1],l=Math.hypot(dx,dy);
+    g.fillStyle=sel?'#ffb547cc':'#ffffff40';g.strokeStyle=sel?'#ffb547':'#ffffff70';g.lineWidth=1/z;
+    if(l>0.5){const nx=-dy/l,ny=dx/l,w=Math.min(4,l*0.15)/1;
+      g.beginPath();g.moveTo(o[0],o[1]);g.lineTo(o[0]+dx*.18+nx*w,o[1]+dy*.18+ny*w);g.lineTo(tip[0],tip[1]);g.lineTo(o[0]+dx*.18-nx*w,o[1]+dy*.18-ny*w);g.closePath();g.fill();g.stroke()}
+    g.beginPath();g.arc(o[0],o[1],(sel?3.5:2.5),0,7);g.fillStyle=b.parent?(sel?'#ffb547':'#5fd1ff'):'#ff6b6b';g.fill();
+  }
+}
+
+// ================= Interacción en lienzo =================
+function worldPt(e){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;return M.ap(M.inv(viewMat()),(e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr)}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let t=l2?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l2:0;t=clamp(t,0,1);return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
+function pickBone(p,W){let best=null,bd=9/view.z;
+  for(const b of P.bones){const m=W[b.name],o=M.ap(m,0,0),tip=M.ap(m,b.len,0);
+    let d=Math.min(segDist(p,o,tip),Math.hypot(p[0]-o[0],p[1]-o[1])-2/view.z);if(d<bd){bd=d;best=b}}
+  return best}
+function pickSlot(p,W){const order=drawOrderAt(anim(),cur.t).slice().reverse();
+  for(const sn of order){const s=P.slots.find(q=>q.name===sn);if(!s||!s.part)continue;const pt=P.parts[s.part];if(!pt||pt.mesh)continue;
+    const m=M.inv(M.mul(W[s.bone],partMat(pt)));const q=M.ap(m,p[0],p[1]);if(q[0]>=0&&q[1]>=0&&q[0]<=pt.w&&q[1]<=pt.h)return s}
+  return null}
+let drag=null;
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);const p=worldPt(e);const A=anim();
+  if(cur.playing)togglePlay();
+  const W=computeWorld(A,cur.t);
+  if(e.button===1||e.button===2){drag={type:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};return}
+  if(cur.mode==='setup'&&(e.ctrlKey||e.metaKey)){const s=pickSlot(p,W);if(s){pushUndo();cur.slot=s.name;const pt=P.parts[s.part];drag={type:'part',pt,inv:M.inv(W[s.bone]),start:M.ap(M.inv(W[s.bone]),p[0],p[1]),ox:pt.ox,oy:pt.oy};refreshPanels();return}}
+  const b=pickBone(p,W);
+  if(!b){drag={type:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};return}
+  cur.bone=b.name;const sl=P.slots.find(s=>s.bone===b.name);if(sl)cur.slot=sl.name;
+  pushUndo();
+  const o=M.ap(W[b.name],0,0);const nearOrigin=Math.hypot(p[0]-o[0],p[1]-o[1])<5/view.z;
+  if(cur.mode==='setup'){drag={type:nearOrigin&&b.parent?'smove':(b.parent?'srot':'smove'),b,shift:e.shiftKey}}
+  else{
+    if(!A){drag=null;return}
+    if(e.shiftKey&&b.parent&&bone(b.parent).parent!==null)drag={type:'ik',b};
+    else if(e.altKey||!b.parent)drag={type:'move',b};
+    else drag={type:'rot',b};
+  }
+  refreshPanels();
+});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const p=worldPt(e);const A=anim();
+  if(drag.type==='pan'){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
+  if(drag.type==='part'){const q=M.ap(drag.inv,p[0],p[1]);drag.pt.ox=Math.round(drag.ox+q[0]-drag.start[0]);drag.pt.oy=Math.round(drag.oy+q[1]-drag.start[1]);refreshPanels(true);return}
+  const b=drag.b;const W=computeWorld(A,cur.t);const PW=b.parent?W[b.parent]:M.I;
+  if(drag.type==='smove'){const q=M.ap(M.inv(PW),p[0],p[1]);b.x=Math.round(q[0]);b.y=Math.round(q[1])}
+  else if(drag.type==='srot'){const q=M.ap(M.inv(PW),p[0],p[1]);const ang=Math.atan2(q[1]-b.y,q[0]-b.x)*R2D;b.rot=Math.round(ang);if(drag.shift)b.len=Math.round(Math.hypot(q[0]-b.x,q[1]-b.y))}
+  else if(drag.type==='rot'){const o=M.ap(W[b.name],0,0);const worldAng=Math.atan2(p[1]-o[1],p[0]-o[0])*R2D;const loc=worldAng-M.rot(PW);
+    setKeyVals(b.name,{rot:normAng(loc-b.rot,offsetAt(A,b.name,cur.frame).rot)})}
+  else if(drag.type==='move'){const q=M.ap(M.inv(PW),p[0],p[1]);setKeyVals(b.name,{x:Math.round(q[0]-b.x),y:Math.round(q[1]-b.y)})}
+  else if(drag.type==='ik')solveIK(b,p,A,W);
+  refreshPanels(true);
+});
+cv.addEventListener('pointerup',()=>{if(drag&&drag.type!=='pan')dirty();drag=null;refreshPanels()});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();const mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height*0.68;
+  const f=Math.exp(-e.deltaY*0.0015),nz=clamp(view.z*f,0.3,12);const k=nz/view.z;view.x=mx-(mx-view.x)*k;view.y=my-(my-view.y)*k;view.z=nz},{passive:false});
+function normAng(a,ref){while(a-ref>180)a-=360;while(a-ref<-180)a+=360;return Math.round(a*10)/10}
+function solveIK(b,target,A,W){
+  const pa=bone(b.parent);const PW=pa.parent?W[pa.parent]:M.I;
+  const Ao=M.ap(W[pa.name],0,0),Bo=M.ap(W[b.name],0,0),Bt=M.ap(W[b.name],b.len,0);
+  const l1=Math.hypot(Bo[0]-Ao[0],Bo[1]-Ao[1]),l2=Math.hypot(Bt[0]-Bo[0],Bt[1]-Bo[1]);if(l1<1e-3||l2<1e-3)return;
+  const cross=(Bo[0]-Ao[0])*(Bt[1]-Bo[1])-(Bo[1]-Ao[1])*(Bt[0]-Bo[0]);const sgn=cross>=0?1:-1;
+  const tx=target[0]-Ao[0],ty=target[1]-Ao[1];const d=clamp(Math.hypot(tx,ty),Math.abs(l1-l2)+1e-3,l1+l2-1e-3);
+  const base=Math.atan2(ty,tx),al=Math.acos(clamp((l1*l1+d*d-l2*l2)/(2*l1*d),-1,1));
+  let best=null;for(const s of[-1,1]){const th=base+s*al;const bx=Ao[0]+Math.cos(th)*l1,by=Ao[1]+Math.sin(th)*l1;
+    const c=(bx-Ao[0])*(target[1]-by)-(by-Ao[1])*(target[0]-bx);if(!best||(Math.sign(c)===sgn))best={th,bx,by};if(Math.sign(c)===sgn)break}
+  const phi=Math.atan2(b.y,b.x)*R2D;const aWorld=best.th*R2D-phi;const aLocal=aWorld-M.rot(PW);
+  const bWorld=Math.atan2(target[1]-best.by,target[0]-best.bx)*R2D;const bLocal=bWorld-aWorld;
+  setKeyVals(pa.name,{rot:normAng(aLocal-pa.rot,offsetAt(A,pa.name,cur.frame).rot)});
+  setKeyVals(b.name,{rot:normAng(bLocal-b.rot,offsetAt(A,b.name,cur.frame).rot)});
+}
+
+// ================= Keys =================
+function setKeyVals(bn,vals,frame=cur.frame){const A=anim();if(!A)return;
+  const ks=A.bones[bn]=A.bones[bn]||[];let k=ks.find(q=>q.t===frame);
+  if(!k){const o=offsetAt(A,bn,frame);k={t:frame,rot:round1(o.rot),x:round1(o.x),y:round1(o.y),sx:o.sx,sy:o.sy,ease:document.getElementById('ease').value};ks.push(k);ks.sort((a,b)=>a.t-b.t)}
+  Object.assign(k,vals);
+}
+const round1=v=>Math.round(v*10)/10;
+function keyAll(){const A=anim();if(!A)return;pushUndo();for(const b of P.bones)setKeyVals(b.name,{});refreshAll()}
+function keySel(){if(!cur.bone)return;pushUndo();setKeyVals(cur.bone,{});refreshAll()}
+function delKey(){const A=anim();if(!A)return;pushUndo();
+  const ks=A.bones[cur.bone];const hasSel=ks&&ks.some(k=>k.t===cur.frame);
+  if(hasSel)A.bones[cur.bone]=ks.filter(k=>k.t!==cur.frame);
+  else{for(const b in A.bones)A.bones[b]=A.bones[b].filter(k=>k.t!==cur.frame);A.draw=A.draw.filter(d=>d.t!==cur.frame)}
+  refreshAll()}
+function copyPose(){const A=anim();if(!A)return;clip={};for(const b of P.bones)clip[b.name]={...offsetAt(A,b.name,cur.frame)};clip.__draw=drawOrderAt(A,cur.frame)}
+const mirrorName=n=>n.replace(/L$/,'\u0000').replace(/R$/,'L').replace('\u0000','R');
+function pastePose(mirror){if(!clip||!anim())return;pushUndo();
+  for(const b of P.bones){const src=clip[mirror?mirrorName(b.name):b.name];if(!src)continue;const{rot,x,y,sx,sy}=src;setKeyVals(b.name,{rot:round1(rot),x:round1(x),y:round1(y),sx,sy})}
+  refreshAll()}
+
+// ================= Z-order por pose =================
+function moveSlot(name,dir){
+  pushUndo();
+  if(cur.mode==='setup'){const i=P.slots.findIndex(s=>s.name===name),j=i+dir;if(j<0||j>=P.slots.length)return;const t=P.slots[i];P.slots[i]=P.slots[j];P.slots[j]=t}
+  else{const A=anim();if(!A)return;const o=drawOrderAt(A,cur.frame).slice();const i=o.indexOf(name),j=i+dir;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];
+    let d=A.draw.find(q=>q.t===cur.frame);if(!d){d={t:cur.frame};A.draw.push(d);A.draw.sort((a,b)=>a.t-b.t)}d.order=o}
+  refreshAll()}
+
+// ================= Paneles =================
+const $=id=>document.getElementById(id);
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const k in attrs){if(k.startsWith('on'))e.addEventListener(k.slice(2),attrs[k]);else if(k==='class')e.className=attrs[k];else e[k]=attrs[k]}for(const c of kids)e.append(c);return e}
+function numRow(label,obj,key,step=1,onch){const i=el('input',{type:'number',step,value:obj[key]??''});
+  i.addEventListener('focus',()=>pushUndo());i.addEventListener('input',()=>{const v=parseFloat(i.value);if(!isNaN(v)){obj[key]=v;onch&&onch();dirty();refreshTimeline()}});
+  return[el('label',{textContent:label}),i]}
+function refreshPanels(light){
+  // huesos
+  if(!light){const bl=$('boneList');bl.innerHTML='';
+    const walk=(parent,depth)=>{for(const b of children(parent)){const A=anim();const has=A&&A.bones[b.name]&&A.bones[b.name].length;
+      bl.append(el('div',{class:'it'+(b.name===cur.bone?' sel':''),onclick:()=>{cur.bone=b.name;const s=P.slots.find(q=>q.bone===b.name);if(s)cur.slot=s.name;refreshAll()}},
+        el('span',{textContent:' '.repeat(depth*3)+(has?'◆ ':'· ')+b.name})));walk(b.name,depth+1)}};
+    walk(null,0)}
+  const bp=$('boneProps');bp.innerHTML='';const b=bone(cur.bone);
+  if(b){if(cur.mode==='setup'){bp.append(el('h3',{textContent:'Montaje: '+b.name}),
+      el('div',{class:'row'},...numRow('x',b,'x'),...numRow('y',b,'y')),el('div',{class:'row'},...numRow('rot',b,'rot'),...numRow('largo',b,'len')))}
+    else if(anim()){const A=anim();let k=(A.bones[b.name]||[]).find(q=>q.t===cur.frame);const o=offsetAt(A,b.name,cur.frame);
+      bp.append(el('h3',{textContent:'Frame '+cur.frame+': '+b.name+(k?' (key)':'')}));
+      const tmp=k||{rot:round1(o.rot),x:round1(o.x),y:round1(o.y),sx:o.sx,sy:o.sy};
+      const mk=(lab,key,st)=>{const[l,i]=numRow(lab,tmp,key,st);i.addEventListener('input',()=>{setKeyVals(b.name,{[key]:tmp[key]})});return[l,i]};
+      bp.append(el('div',{class:'row'},...mk('rot',  'rot',1),...mk('x','x',1)),el('div',{class:'row'},...mk('y','y',1),...mk('escX','sx',0.02)),el('div',{class:'row'},...mk('escY','sy',0.02)));
+      if(k){const s=el('select',{},...['smooth','linear','step'].map(v=>el('option',{value:v,textContent:{smooth:'suave',linear:'lineal',step:'escalón'}[v],selected:k.ease===v})));
+        s.onchange=()=>{pushUndo();k.ease=s.value;dirty()};bp.append(el('div',{class:'row'},el('label',{textContent:'curva'}),s))}
+    }}
+  // slots
+  if(!light){const sl=$('slotList');sl.innerHTML='';const order=drawOrderAt(anim(),cur.frame).slice().reverse();
+    for(const n of order){const s=P.slots.find(q=>q.name===n);if(!s)continue;
+      sl.append(el('div',{class:'it'+(n===cur.slot?' sel':''),onclick:()=>{cur.slot=n;cur.bone=s.bone;refreshAll()}},
+        el('span',{textContent:n+(s.part?'':' (vacío)')}),el('span',{class:'x'},el('button',{textContent:'▲',title:'Delante',onclick:ev=>{ev.stopPropagation();moveSlot(n,1)}}),el('button',{textContent:'▼',title:'Detrás',onclick:ev=>{ev.stopPropagation();moveSlot(n,-1)}}))))}
+    $('zHint').textContent=cur.mode==='setup'?'Orden base (arriba = delante).':'Cambiar aquí crea un key de orden Z en este frame (solo para esta pose).'}
+  // parte
+  const pp=$('partProps');if(!light){pp.innerHTML='';const s=P.slots.find(q=>q.name===cur.slot);
+    if(!s){pp.append(el('div',{class:'hint',textContent:'Selecciona una capa.'}))}
+    else{const p=P.parts[s.part];
+      pp.append(el('div',{class:'row'},el('b',{textContent:s.name}),el('span',{class:'hint',textContent:'hueso: '+s.bone})));
+      const rep=el('button',{textContent:'Reemplazar PNG',onclick:()=>{replaceTarget=s.name;$('fPng').click()}});
+      pp.append(el('div',{class:'row'},rep));
+      if(p){pp.append(el('div',{class:'row'},...numRow('ox',p,'ox'),...numRow('oy',p,'oy')),el('div',{class:'row'},...numRow('rot',p,'rot'),...numRow('escala',p,'scale',0.05)),
+          el('div',{class:'row'},...numRow('pivX',p,'px'),...numRow('pivY',p,'py')));
+        const kids=children(s.bone);
+        if(p.mesh){pp.append(el('h3',{textContent:'Malla (codo/rodilla)'}),el('div',{class:'row'},...numRow('suavizado',p.mesh,'blend',1),...numRow('segm.',p.mesh,'cols',1)),
+            el('div',{class:'row'},el('button',{textContent:'Separar malla',onclick:()=>unfuse(s)})))}
+        else if(kids.length){const kslot=P.slots.find(q=>kids.some(k=>k.name===q.bone)&&q.part&&!P.parts[q.part]?.mesh);
+          if(kslot)pp.append(el('div',{class:'row'},el('button',{textContent:'Unir con '+kslot.name+' (malla)',title:'Fusiona ambas partes en una malla deformable para codos/rodillas limpios',onclick:()=>fuse(s,kslot)})))}
+      }
+    }}
+  // anim
+  const A=anim();$('aFps').value=A?A.fps:'';$('aFrames').value=A?A.frames:'';$('aLoop').checked=!!(A&&A.loop);
+  if(!light){const al=$('animList');al.innerHTML='';for(const n in P.anims)al.append(el('div',{class:'it'+(n===cur.anim?' sel':''),onclick:()=>{cur.anim=n;cur.frame=0;cur.t=0;refreshAll()}},el('span',{textContent:n+'  ·  '+P.anims[n].frames+'f'+(P.anims[n].loop?' ⟳':'')})))}
+  $('mSetup').classList.toggle('on',cur.mode==='setup');$('mAnim').classList.toggle('on',cur.mode==='anim');
+}
+let replaceTarget=null;
+
+// ================= Fusión de partes en malla =================
+function fuse(sA,sB){pushUndo();
+  const pA=P.parts[sA.part],pB=P.parts[sB.part],bB=bone(sB.bone);
+  const mA=partMat(pA),mB=M.mul(setupLocal(bB),partMat(pB));
+  const pts=[];for(const[m,p]of[[mA,pA],[mB,pB]])for(const[u,v]of[[0,0],[p.w,0],[0,p.h],[p.w,p.h]])pts.push(M.ap(m,u,v));
+  const x0=Math.floor(Math.min(...pts.map(q=>q[0]))),y0=Math.floor(Math.min(...pts.map(q=>q[1]))),x1=Math.ceil(Math.max(...pts.map(q=>q[0]))),y1=Math.ceil(Math.max(...pts.map(q=>q[1])));
+  const c=document.createElement('canvas');c.width=x1-x0;c.height=y1-y0;const cg=c.getContext('2d');
+  // dibuja en el orden actual de capas
+  const ia=P.slots.indexOf(sA),ib=P.slots.indexOf(sB);
+  const drawP=(m,p,n)=>{cg.setTransform(...M.mul([1,0,0,1,-x0,-y0],m));cg.drawImage(IMG[n],0,0)};
+  if(ia<ib){drawP(mA,pA,sA.part);drawP(mB,pB,sB.part)}else{drawP(mB,pB,sB.part);drawP(mA,pA,sA.part)}
+  const name=sA.part+'_'+sB.part+'_mesh';
+  P.images[name]=c.toDataURL();
+  P.parts[name]={w:c.width,h:c.height,px:-x0,py:-y0,ox:0,oy:0,rot:0,scale:1,mesh:{bone2:sB.bone,blend:Math.round(Math.min(pA.h,pA.w)*0.5),cols:16,rows:2},fusedFrom:{a:[sA.name,sA.part],b:[sB.name,sB.part]}};
+  sA.part=name;sB.part=null;
+  loadImages().then(refreshAll)}
+function unfuse(s){const p=P.parts[s.part];if(!p.fusedFrom)return;pushUndo();
+  const[a,pa]=p.fusedFrom.a,[b,pb]=p.fusedFrom.b;const sa=P.slots.find(q=>q.name===a),sb=P.slots.find(q=>q.name===b);
+  if(sa)sa.part=pa;if(sb)sb.part=pb;refreshAll()}
+
+// ================= Timeline =================
+const tlc=$('tlc'),tg=tlc.getContext('2d');const TL={left:120,fw:18,rowH:15,top:20};
+function tlRows(){return[{name:'__all',label:'(todos)'},{name:'__draw',label:'orden Z'},...P.bones.map(b=>({name:b.name,label:b.name}))]}
+function refreshTimeline(){
+  const A=anim();const wrap=$('tlwrap');const rows=tlRows();const dpr=devicePixelRatio||1;
+  const frames=A?A.frames:0;TL.fw=Math.max(12,Math.min(26,(wrap.clientWidth-TL.left-20)/Math.max(frames,1)));
+  const w=Math.max(wrap.clientWidth,TL.left+TL.fw*(frames+1)+10),h=TL.top+rows.length*TL.rowH+4;
+  tlc.style.width=w+'px';tlc.style.height=h+'px';tlc.width=w*dpr;tlc.height=h*dpr;tg.setTransform(dpr,0,0,dpr,0,0);
+  tg.fillStyle='#1f222a';tg.fillRect(0,0,w,h);tg.font='11px system-ui';
+  if(!A)return;
+  for(let f=0;f<frames;f++){const x=TL.left+f*TL.fw;tg.fillStyle=f%2?'#22262f':'#262a34';tg.fillRect(x,TL.top,TL.fw,h-TL.top);
+    if(f%2===0||TL.fw>16){tg.fillStyle='#8a90a0';tg.fillText(f,x+2,13)}}
+  if(A.loop){tg.fillStyle='#5fd1ff22';tg.fillRect(TL.left+frames*TL.fw,TL.top,TL.fw,h-TL.top);tg.fillStyle='#5fd1ff';tg.fillText('⟳',TL.left+frames*TL.fw+3,13)}
+  rows.forEach((r,i)=>{const y=TL.top+i*TL.rowH;
+    if(r.name===cur.bone){tg.fillStyle='#ffb54722';tg.fillRect(0,y,w,TL.rowH)}
+    tg.fillStyle=r.name.startsWith('__')?'#5fd1ff':(r.name===cur.bone?'#ffb547':'#c8ccd6');tg.fillText(r.label,6,y+11);
+    let ts=[];if(r.name==='__all'){const s=new Set();for(const b in A.bones)for(const k of A.bones[b])s.add(k.t);ts=[...s]}
+    else if(r.name==='__draw')ts=A.draw.map(d=>d.t);else ts=(A.bones[r.name]||[]).map(k=>k.t);
+    for(const t of ts){const cx=TL.left+t*TL.fw+TL.fw/2,cy=y+TL.rowH/2;tg.fillStyle=r.name==='__draw'?'#5fd1ff':'#ffcf5a';
+      tg.beginPath();tg.moveTo(cx,cy-5);tg.lineTo(cx+5,cy);tg.lineTo(cx,cy+5);tg.lineTo(cx-5,cy);tg.closePath();tg.fill()}
+  });
+  const px=TL.left+cur.t*TL.fw+TL.fw/2;tg.strokeStyle='#ff6b6b';tg.lineWidth=2;tg.beginPath();tg.moveTo(px,0);tg.lineTo(px,h);tg.stroke();
+  $('fLabel').textContent=Math.floor(cur.t)+' / '+(frames-1);
+}
+let tdrag=null;
+tlc.addEventListener('pointerdown',e=>{const A=anim();if(!A)return;tlc.setPointerCapture(e.pointerId);const r=tlc.getBoundingClientRect();
+  const x=e.clientX-r.left,y=e.clientY-r.top;const f=clamp(Math.floor((x-TL.left)/TL.fw),0,A.frames-1);const ri=Math.floor((y-TL.top)/TL.rowH);const row=tlRows()[ri];
+  if(cur.playing)togglePlay();
+  if(row&&x>TL.left){const bn=row.name;let hit=false;
+    if(!bn.startsWith('__')){cur.bone=bn;const s=P.slots.find(q=>q.bone===bn);if(s)cur.slot=s.name;hit=(A.bones[bn]||[]).some(k=>k.t===f)}
+    else if(bn==='__all'){for(const b in A.bones)if(A.bones[b].some(k=>k.t===f))hit=true}
+    else hit=A.draw.some(d=>d.t===f);
+    if(hit){pushUndo();tdrag={row:bn,from:f}}}
+  else if(row&&!row.name.startsWith('__')){cur.bone=row.name}
+  setFrame(f)});
+tlc.addEventListener('pointermove',e=>{if(!tdrag)return;const A=anim();const r=tlc.getBoundingClientRect();const f=clamp(Math.floor((e.clientX-r.left-TL.left)/TL.fw),0,A.frames-1);
+  if(f===tdrag.from)return;const mv=list=>{if(list.some(k=>k.t===f))return false;const k=list.find(q=>q.t===tdrag.from);if(k)k.t=f;list.sort((a,b)=>a.t-b.t);return true};
+  if(tdrag.row==='__all'){if(Object.values(A.bones).some(l=>l.some(k=>k.t===f)))return;for(const b in A.bones)mv(A.bones[b])}
+  else if(tdrag.row==='__draw'){if(!mv(A.draw))return}else if(!mv(A.bones[tdrag.row]))return;
+  tdrag.from=f;setFrame(f)});
+tlc.addEventListener('pointerup',()=>{if(tdrag)dirty();tdrag=null});
+
+function setFrame(f){const A=anim();if(!A)return;cur.frame=clamp(Math.round(f),0,A.frames-1);cur.t=cur.frame;refreshPanels();refreshTimeline()}
+function refreshAll(){refreshPanels();refreshTimeline()}
+
+// ================= Reproducción =================
+let last=performance.now();
+function togglePlay(){cur.playing=!cur.playing;$('bPlay').textContent=cur.playing?'❚❚':'▶';if(!cur.playing){cur.t=cur.frame=Math.floor(cur.t);refreshAll()}}
+function loop(now){const dt=Math.min(0.1,(now-last)/1000);last=now;const A=anim();
+  if(cur.playing&&A&&cur.mode==='anim'){cur.t+=dt*A.fps*parseFloat($('speed').value);
+    if(A.loop)cur.t%=A.frames;else if(cur.t>=A.frames-1){cur.t=A.frames-1;togglePlay()}
+    if(Math.floor(cur.t)!==cur.frame){cur.frame=Math.floor(cur.t);refreshTimeline()}else refreshTimeline()}
+  draw();requestAnimationFrame(loop)}
+
+// ================= Importar PNGs =================
+function autoPivot(p,bn){ // asume que la imagen está dibujada como se ve en la pose base
+  const W=computeWorldSetup();const m=W[bn]||M.I;const wr=M.rot(m);p.rot=-wr;p.scale=1;p.ox=0;p.oy=0;
+  // dirección del hueso en espacio de imagen
+  const dx=Math.cos(wr*D2R),dy=Math.sin(wr*D2R);
+  const L=Math.abs(dx)*p.w+Math.abs(dy)*p.h,T=Math.abs(dy)*p.w+Math.abs(dx)*p.h;
+  const off=Math.max(0,L/2-Math.min(T/2,L*0.3));p.px=p.w/2-dx*off;p.py=p.h/2-dy*off;
+}
+function computeWorldSetup(){const W={};for(const b of P.bones){const l=setupLocal(b);W[b.name]=b.parent?M.mul(W[b.parent],l):l}return W}
+function readFile(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)})}
+function imgSize(url){return new Promise(r=>{const i=new Image();i.onload=()=>r([i.naturalWidth,i.naturalHeight]);i.src=url})}
+$('fPng').addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;pushUndo();
+  const msgs=[];
+  for(const f of files){const url=await readFile(f);const[w,h]=await imgSize(url);const base=f.name.replace(/\.[^.]+$/,'');
+    let slot=replaceTarget&&files.length===1?P.slots.find(s=>s.name===replaceTarget):P.slots.find(s=>s.name===base);
+    let bn;
+    if(!slot){bn=bone(base)?base:cur.bone;slot={name:base,bone:bn,part:null};P.slots.push(slot);msgs.push(base+' → nueva capa en hueso '+bn)}
+    else msgs.push(base+' → '+slot.name);
+    const pname=slot.part&&!P.parts[slot.part]?.mesh?slot.part:slot.name;
+    const p={w,h,px:0,py:0,ox:0,oy:0,rot:0,scale:1};autoPivot(p,slot.bone);
+    P.parts[pname]=p;P.images[pname]=url;slot.part=pname;
+  }
+  replaceTarget=null;await loadImages();refreshAll();dirty();
+  toast(msgs.join('\n'));
+});
+// arrastrar y soltar
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer.files];
+  if(fs.length===1&&/\.json$/i.test(fs[0].name)){openProject(fs[0]);return}
+  const dt=new DataTransfer();fs.filter(f=>f.type.startsWith('image/')).forEach(f=>dt.items.add(f));$('fPng').files=dt.files;$('fPng').dispatchEvent(new Event('change'))});
+function toast(t){const d=el('div',{textContent:t});Object.assign(d.style,{position:'fixed',right:'12px',bottom:'240px',background:'#272b35',border:'1px solid #ffb547',padding:'8px 12px',borderRadius:'8px',whiteSpace:'pre',zIndex:20,maxWidth:'420px',overflow:'hidden'});document.body.append(d);setTimeout(()=>d.remove(),3500)}
+
+// ================= Proyecto =================
+function download(name,data,type){const b=data instanceof Blob?data:new Blob([data],{type:type||'application/octet-stream'});const a=el('a',{href:URL.createObjectURL(b),download:name});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+async function openProject(f){try{const p=JSON.parse(await f.text());if(!p.bones||!p.slots)throw new Error('no es un proyecto');pushUndo();await setProject(p);toast('Proyecto abierto')}catch(err){alert('No se pudo abrir: '+err.message)}}
+
+// ================= Exportación =================
+function exportAnims(){return[...document.querySelectorAll('#exAnims input:checked')].map(i=>i.value)}
+function renderFrames(names,scale,pixel){
+  const savedMode=cur.mode;cur.mode='anim';
+  const all=[];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const n of names){const A=P.anims[n];for(let f=0;f<A.frames;f++){const W=computeWorld(A,f);const order=drawOrderAt(A,f);
+    for(const q of partCorners(W,order)){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}
+    all.push({n,f,W,order})}}
+  cur.mode=savedMode;
+  const pad=2;x0=Math.floor(x0)-1;y0=Math.floor(y0)-1;x1=Math.ceil(x1)+1;y1=Math.ceil(y1)+1;
+  const cw=Math.ceil((x1-x0)*scale)+pad*2,ch=Math.ceil((y1-y0)*scale)+pad*2;
+  const frames=all.map(fr=>{const c=document.createElement('canvas');c.width=cw;c.height=ch;const cg=c.getContext('2d');cg.imageSmoothingEnabled=!pixel;
+    renderPose(cg,[scale,0,0,scale,pad-x0*scale,pad-y0*scale],fr.W,fr.order);return{...fr,canvas:c}});
+  // origen (punto de suelo 0,0) dentro de cada frame
+  return{frames,cw,ch,ox:pad-x0*scale,oy:pad-y0*scale};
+}
+const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+async function exportAtlas(){
+  const names=exportAnims(),scale=parseFloat($('exScale').value),pixel=$('exPixel').checked,base=$('exName').value||'personaje';if(!names.length)return;
+  const R=renderFrames(names,scale,pixel);
+  const maxW=4096,cols=Math.max(1,Math.floor(maxW/R.cw));
+  // filas por animación
+  let rows=0;const place=[];for(const n of names){const fs=R.frames.filter(q=>q.n===n);fs.forEach((q,i)=>place.push({q,c:i%cols,r:rows+Math.floor(i/cols)}));rows+=Math.ceil(fs.length/cols)}
+  const W=Math.min(cols,Math.max(...names.map(n=>P.anims[n].frames)))*R.cw,H=rows*R.ch;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const cg=c.getContext('2d');
+  const json={frames:{},animations:{},meta:{app:'Editor de esqueleto 2D',image:base+'.png',size:{w:W,h:H},scale,format:'RGBA8888',anims:{}}};
+  for(const{q,c:ci,r}of place){const x=ci*R.cw,y=r*R.ch;cg.drawImage(q.canvas,x,y);const key=q.n+'_'+String(q.f).padStart(3,'0');
+    json.frames[key]={frame:{x,y,w:R.cw,h:R.ch},rotated:false,trimmed:false,spriteSourceSize:{x:0,y:0,w:R.cw,h:R.ch},sourceSize:{w:R.cw,h:R.ch},pivot:{x:+(R.ox/R.cw).toFixed(4),y:+(R.oy/R.ch).toFixed(4)}};
+    (json.animations[q.n]=json.animations[q.n]||[]).push(key)}
+  for(const n of names)json.meta.anims[n]={fps:P.anims[n].fps,loop:P.anims[n].loop,frames:P.anims[n].frames};
+  download(base+'.png',await toBlob(c));setTimeout(()=>download(base+'.json',JSON.stringify(json,null,1),'application/json'),300);
+}
+// --- ZIP (sin compresión) para la carpeta .atlas de SpriteKit ---
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC[(c^u8[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zip(files){const enc=new TextEncoder();const parts=[],central=[];let off=0;
+  for(const f of files){const name=enc.encode(f.name),data=f.data,crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+    parts.push(new Uint8Array(h.buffer),name,data);
+    const cdh=new DataView(new ArrayBuffer(46));cdh.setUint32(0,0x02014b50,true);cdh.setUint16(4,20,true);cdh.setUint16(6,20,true);cdh.setUint32(16,crc,true);cdh.setUint32(20,data.length,true);cdh.setUint32(24,data.length,true);cdh.setUint16(28,name.length,true);cdh.setUint32(42,off,true);
+    central.push(new Uint8Array(cdh.buffer),name);off+=30+name.length+data.length}
+  const csize=central.reduce((a,b)=>a+b.length,0);const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,csize,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:'application/zip'})}
+async function exportSpriteKit(){
+  const names=exportAnims(),scale=parseFloat($('exScale').value),pixel=$('exPixel').checked,base=$('exName').value||'personaje';if(!names.length)return;
+  const R=renderFrames(names,scale,pixel);const files=[];const enc=new TextEncoder();
+  const meta={atlas:base,frameSize:{w:R.cw,h:R.ch},anchorPoint:{x:+(R.ox/R.cw).toFixed(4),y:+(1-R.oy/R.ch).toFixed(4)},scale,animations:{}};
+  for(const fr of R.frames){const nm=fr.n+'_'+String(fr.f).padStart(3,'0');const u8=new Uint8Array(await(await toBlob(fr.canvas)).arrayBuffer());
+    files.push({name:base+'.atlas/'+nm+(scale===2?'@2x':scale===3?'@3x':'')+'.png',data:u8});
+    const a=meta.animations[fr.n]=meta.animations[fr.n]||{fps:P.anims[fr.n].fps,loop:P.anims[fr.n].loop,frames:[]};a.frames.push(nm)}
+  files.push({name:base+'_anims.json',data:enc.encode(JSON.stringify(meta,null,1))});
+  files.push({name:'LEEME.txt',data:enc.encode(
+`1) Arrastra la carpeta ${base}.atlas a tu proyecto de Xcode (Xcode la empaqueta como atlas).
+2) Añade ${base}_anims.json al bundle.
+3) anchorPoint del sprite = el valor de "anchorPoint" en el JSON (pies en el suelo).
+4) Para cada animación: SKAction.animate(with: frames.map{atlas.textureNamed($0)}, timePerFrame: 1/fps), y repeatForever si loop.
+Si cambias una pose en el editor, vuelve a exportar y reemplaza la carpeta: no hay que tocar nada a mano.`)});
+  download(base+'_spritekit.zip',zip(files));
+}
+// --- Spine 4.1 ---
+function packParts(){const names=Object.keys(P.parts).filter(n=>P.slots.some(s=>s.part===n));const items=names.map(n=>({n,w:P.parts[n].w,h:P.parts[n].h})).sort((a,b)=>b.h-a.h);
+  const maxW=1024,pad=2;let x=pad,y=pad,rh=0,W=0;for(const it of items){if(x+it.w+pad>maxW){x=pad;y+=rh+pad;rh=0}it.x=x;it.y=y;x+=it.w+pad;rh=Math.max(rh,it.h);W=Math.max(W,x)}
+  const H=y+rh+pad;const c=document.createElement('canvas');c.width=W;c.height=H;const cg=c.getContext('2d');for(const it of items)cg.drawImage(IMG[it.n],it.x,it.y);return{c,items}}
+async function exportSpine(){
+  const names=exportAnims(),base=$('exName').value||'personaje';
+  const bi=n=>P.bones.findIndex(b=>b.name===n);const r2=v=>Math.round(v*100)/100;
+  const J={skeleton:{spine:'4.1.24',images:'./'},bones:[],slots:[],skins:[{name:'default',attachments:{}}],animations:{}};
+  for(const b of P.bones){const o={name:b.name};if(b.parent)o.parent=b.parent;if(b.len)o.length=b.len;if(b.x)o.x=r2(b.x);if(b.y)o.y=r2(-b.y);if(b.rot)o.rotation=r2(-b.rot);if((b.sx??1)!==1)o.scaleX=b.sx;if((b.sy??1)!==1)o.scaleY=b.sy;J.bones.push(o)}
+  for(const s of P.slots){const o={name:s.name,bone:s.bone};if(s.part)o.attachment=s.part;J.slots.push(o);
+    if(!s.part)continue;const p=P.parts[s.part];let att;
+    if(!p.mesh){const c=M.ap(partMat(p),p.w/2,p.h/2);att={x:r2(c[0]),y:r2(-c[1]),rotation:r2(-p.rot),width:p.w,height:p.h};if(p.scale!==1){att.scaleX=p.scale;att.scaleY=p.scale}}
+    else{const md=meshData(s,p);const{cols,rows}=md;const id=(i,j)=>j*(cols+1)+i;
+      const hull=[];for(let i=0;i<=cols;i++)hull.push(id(i,0));for(let j=1;j<=rows;j++)hull.push(id(cols,j));for(let i=cols-1;i>=0;i--)hull.push(id(i,rows));for(let j=rows-1;j>=1;j--)hull.push(id(0,j));
+      const inner=md.V.map((v,k)=>k).filter(k=>!hull.includes(k));const ordr=[...hull,...inner];const remap={};ordr.forEach((k,i)=>remap[k]=i);
+      const uvs=[],verts=[];for(const k of ordr){const v=md.V[k];uvs.push(r2(v.u/p.w*1e4)/1e4,r2(v.v/p.h*1e4)/1e4);
+        const ws=[];if(v.wB<1)ws.push([bi(md.A),v.a,1-v.wB]);if(v.wB>0)ws.push([bi(md.B),v.b,v.wB]);verts.push(ws.length);for(const[bx,pt,w]of ws)verts.push(bx,r2(pt[0]),r2(-pt[1]),Math.round(w*1e4)/1e4)}
+      att={type:'mesh',uvs,triangles:md.T.map(k=>remap[k]),vertices:verts,hull:hull.length,width:p.w,height:p.h}}
+    J.skins[0].attachments[s.name]={[s.part]:att}}
+  for(const n of names){const A=P.anims[n];const out={bones:{}};const fps=A.fps;
+    for(const bn in A.bones){const ks=A.bones[bn];if(!ks.length)continue;let times=ks.map(k=>k.t);if(A.loop){if(!times.includes(0))times.unshift(0);times.push(A.frames)}
+      const rot=[],tr=[],sc=[];let anyS=false;
+      for(const t of times){const kk=ks.find(k=>k.t===t);const v=kk&&t<A.frames?kk:evalTrack(ks,t%A.frames===0&&A.loop?0:t,A.frames,A.loop);const ease=kk?kk.ease:'linear';const time=r2(t/fps);
+        const nextT=times[times.indexOf(t)+1];const curve=(vals0,vals1)=>{if(ease==='step')return'stepped';if(ease!=='smooth'||nextT===undefined)return undefined;const dt=(nextT-t)/fps,c=[];for(let i=0;i<vals0.length;i++)c.push(r2(time+dt*0.42),r2(vals0[i]),r2(time+dt*0.58),r2(vals1[i]));return c};
+        const nv=nextT!==undefined?(ks.find(k=>k.t===nextT&&nextT<A.frames)||evalTrack(ks,nextT%A.frames===0&&A.loop?0:nextT,A.frames,A.loop)):null;
+        const R={time,value:r2(-v.rot)};const cr=nv&&curve([-v.rot],[-nv.rot]);if(cr)R.curve=cr;rot.push(R);
+        const T={time,x:r2(v.x),y:r2(-v.y)};const ct=nv&&curve([v.x,-v.y],[nv.x,-nv.y]);if(ct)T.curve=ct;tr.push(T);
+        const S={time,x:v.sx??1,y:v.sy??1};if(S.x!==1||S.y!==1)anyS=true;sc.push(S)}
+      out.bones[bn]={rotate:rot,translate:tr};if(anyS)out.bones[bn].scale=sc}
+    if(A.draw.length){out.drawOrder=A.draw.map(d=>{const setup=P.slots.map(s=>s.name);const o=d.order.filter(x=>setup.includes(x));for(const s of setup)if(!o.includes(s))o.push(s);
+      return{time:r2(d.t/fps),offsets:setup.map((s,i)=>({slot:s,offset:o.indexOf(s)-i})).filter(q=>q.offset!==0)}})}
+    J.animations[n]=out}
+  const{c,items}=packParts();
+  let atlas=`${base}.png\nsize: ${c.width},${c.height}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`;
+  for(const it of items)atlas+=`${it.n}\n  rotate: false\n  xy: ${it.x}, ${it.y}\n  size: ${it.w}, ${it.h}\n  orig: ${it.w}, ${it.h}\n  offset: 0, 0\n  index: -1\n`;
+  const enc=new TextEncoder();
+  download(base+'_spine.zip',zip([{name:base+'.json',data:enc.encode(JSON.stringify(J))},{name:base+'.atlas',data:enc.encode(atlas)},{name:base+'.png',data:new Uint8Array(await(await toBlob(c)).arrayBuffer())}]));
+  return J;
+}
+
+// ================= Botones =================
+$('mSetup').onclick=()=>{cur.mode='setup';if(cur.playing)togglePlay();refreshAll()};
+$('mAnim').onclick=()=>{cur.mode='anim';refreshAll()};
+$('bUndo').onclick=undo;$('bRedo').onclick=redo;
+$('bImport').onclick=()=>{replaceTarget=null;$('fPng').click()};
+$('bNew').onclick=()=>{if(confirm('¿Empezar con el personaje de ejemplo? Se pierde lo no guardado.')){pushUndo();setProject(defaultProject())}};
+$('bOpen').onclick=()=>$('fProj').click();
+$('fProj').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f)};
+$('bSave').onclick=()=>download(($('exName').value||'personaje')+'.skel.json',JSON.stringify(P),'application/json');
+$('bExport').onclick=()=>{const c=$('exAnims');c.innerHTML='';for(const n in P.anims)c.append(el('label',{},el('input',{type:'checkbox',value:n,checked:true}),' '+n));$('exportModal').style.display='flex'};
+$('exClose').onclick=()=>$('exportModal').style.display='none';
+$('exAtlas').onclick=exportAtlas;$('exSK').onclick=exportSpriteKit;$('exSpine').onclick=exportSpine;
+$('bAddBone').onclick=()=>{const n=prompt('Nombre del hueso hijo de '+cur.bone);if(!n||bone(n))return;pushUndo();const i=P.bones.findIndex(b=>b.name===cur.bone);const par=bone(cur.bone);
+  const nb={name:n,parent:cur.bone,x:par?par.len:0,y:0,rot:0,len:20};let j=i+1;while(j<P.bones.length&&isDesc(P.bones[j].name,cur.bone))j++;P.bones.splice(j,0,nb);cur.bone=n;cur.mode='setup';refreshAll()};
+function isDesc(n,anc){let b=bone(n);while(b&&b.parent){if(b.parent===anc)return true;b=bone(b.parent)}return false}
+$('bDelBone').onclick=()=>{const b=bone(cur.bone);if(!b||!b.parent)return alert('No se puede borrar la raíz');if(!confirm('¿Borrar '+b.name+' y sus hijos?'))return;pushUndo();
+  const del=new Set(P.bones.filter(x=>x.name===b.name||isDesc(x.name,b.name)).map(x=>x.name));P.bones=P.bones.filter(x=>!del.has(x.name));P.slots=P.slots.filter(s=>!del.has(s.bone));
+  for(const a of Object.values(P.anims))for(const n of del)delete a.bones[n];cur.bone=b.parent;refreshAll()};
+$('bRenBone').onclick=()=>{const b=bone(cur.bone);const n=prompt('Nuevo nombre',b.name);if(!n||n===b.name||bone(n))return;pushUndo();const old=b.name;b.name=n;
+  for(const x of P.bones)if(x.parent===old)x.parent=n;for(const s of P.slots)if(s.bone===old)s.bone=n;for(const p of Object.values(P.parts))if(p.mesh&&p.mesh.bone2===old)p.mesh.bone2=n;
+  for(const a of Object.values(P.anims))if(a.bones[old]){a.bones[n]=a.bones[old];delete a.bones[old]}cur.bone=n;refreshAll()};
+$('bAddAnim').onclick=()=>{const n=prompt('Nombre de la animación');if(!n||P.anims[n])return;pushUndo();P.anims[n]={fps:12,frames:12,loop:true,bones:{},draw:[]};cur.anim=n;cur.frame=0;cur.t=0;refreshAll()};
+$('bDupAnim').onclick=()=>{const A=anim();if(!A)return;const n=prompt('Nombre de la copia',cur.anim+'2');if(!n||P.anims[n])return;pushUndo();P.anims[n]=deep(A);cur.anim=n;refreshAll()};
+$('bRenAnim').onclick=()=>{const n=prompt('Nuevo nombre',cur.anim);if(!n||P.anims[n])return;pushUndo();P.anims[n]=P.anims[cur.anim];delete P.anims[cur.anim];cur.anim=n;refreshAll()};
+$('bDelAnim').onclick=()=>{if(!anim()||!confirm('¿Borrar '+cur.anim+'?'))return;pushUndo();delete P.anims[cur.anim];fixCur();refreshAll()};
+$('aFps').onchange=()=>{pushUndo();anim().fps=+$('aFps').value||12;refreshAll()};
+$('aFrames').onchange=()=>{pushUndo();anim().frames=Math.max(1,+$('aFrames').value||1);fixCur();refreshAll()};
+$('aLoop').onchange=()=>{pushUndo();anim().loop=$('aLoop').checked;refreshAll()};
+$('bPlay').onclick=()=>{if(cur.mode!=='anim'){cur.mode='anim';refreshAll()}togglePlay()};
+$('bKey').onclick=keySel;$('bDelKey').onclick=delKey;$('bCopy').onclick=copyPose;$('bPaste').onclick=()=>pastePose(false);$('bPasteM').onclick=()=>pastePose(true);
+$('ease').onchange=()=>{const A=anim();const k=A&&(A.bones[cur.bone]||[]).find(q=>q.t===cur.frame);if(k){pushUndo();k.ease=$('ease').value;refreshPanels()}};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;const A=anim();
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+  if(mod&&e.key.toLowerCase()==='y'){e.preventDefault();redo();return}
+  if(mod&&e.key.toLowerCase()==='c'){copyPose();toast('Pose copiada');return}
+  if(mod&&e.key.toLowerCase()==='v'){pastePose(false);return}
+  if(e.code==='Space'){e.preventDefault();$('bPlay').click()}
+  else if(e.key==='ArrowRight'&&A)setFrame(A.loop?(cur.frame+1)%A.frames:Math.min(cur.frame+1,A.frames-1));
+  else if(e.key==='ArrowLeft'&&A)setFrame(A.loop?(cur.frame-1+A.frames)%A.frames:Math.max(cur.frame-1,0));
+  else if(e.key==='k'||e.key==='K'){e.shiftKey?keyAll():keySel()}
+  else if(e.key==='Delete'||e.key==='Backspace')delKey();
+  else if(e.key==='m'||e.key==='M')pastePose(true);
+});
+window.addEventListener('resize',refreshTimeline);
+
+// ================= Inicio =================
+(async()=>{let p=null;try{const s=localStorage.getItem('skel2d');if(s)p=JSON.parse(s)}catch(e){}
+  await setProject(p&&p.bones?p:defaultProject());requestAnimationFrame(loop)})();
+window.__skel={get P(){return P},cur,exportSpine,renderFrames,computeWorld,fuse,setProject,defaultProject};
+</script>
+</body>
+</html>
