@@ -54,6 +54,7 @@ Si hay que recortar márgenes: `im.crop(im.getbbox())`.
 7. **Fluidez**:
    - La curva *fluida* (spline) es la de por defecto.
    - *Movimiento secundario* (en Montaje, por hueso) da inercia tipo muelle a capas, bufandas, pelo y correas. Usa cadenas de 2–3 huesos.
+   - **Huesos personalizados** (Montaje, panel Huesos): *+ Hijo*, *+ Hermano*, *+ Cadena…* (cola, pelo, orejas; crea `nombre1..N` con inercia), *Duplicar*, *Espejar* (refleja la rama y cambia L ↔ R), *Renombrar* y *Borrar* (la rama o solo el hueso; los hijos suben al padre). En el panel del hueso: *padre* (reparenta sin mover), *color* y *Limitar giro al animar* (mín/máx en grados sobre la pose base; lo respetan el arrastre y el IK).
    - Overlap: desfasar 1–2 frames los keys de las partes que siguen a otras.
 8. **Exportar…**: SpriteKit (zip con `nombre.atlas/` y `nombre_anims.json`), atlas PNG + JSON, o Spine 4.1.
 
@@ -65,7 +66,8 @@ Este es el formato que se edita cuando hay que crear o corregir animaciones sin 
 {
   "version": 1,
   "bones": [ {"name":"root","parent":null,"x":0,"y":-84,"rot":0,"len":0}, ...,
-             {"name":"scarf1","parent":"torso",...,"dyn":{"stiff":0.35,"damp":0.3}} ],   // "dyn" = movimiento secundario
+             {"name":"scarf1","parent":"torso",...,"dyn":{"stiff":0.35,"damp":0.3}},     // "dyn" = movimiento secundario
+             {"name":"armLowerL",...,"color":"#ff8a3d","lim":{"min":-5,"max":140}} ],     // opcionales: color y límite de giro del key rot
     // pose base local respecto al padre. Ejes: y hacia abajo, rot en grados, positivo = sentido horario.
     // El orden del array es siempre padre antes que hijo.
   "slots": [ {"name":"torso","bone":"torso","part":"torso"}, {"name":"grenade",...,"hidden":true}, ... ],  // orden de dibujo: de atrás hacia delante

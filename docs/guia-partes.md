@@ -18,7 +18,7 @@ Un PNG por parte, con **este nombre exacto** (distingue mayúsculas). `L` = lado
 | `legLowerL.png` / `legLowerR.png` | Pierna (rodilla → tobillo) | Vertical, rodilla arriba |
 | `footL.png` / `footR.png` | Pie | Horizontal, tobillo a la izquierda, punta a la derecha |
 
-Opcionales: armas o accesorios (`espada.png`, `escudo.png`…), ver la sección 5.
+Opcionales: armas o accesorios (`espada.png`, `escudo.png`…), ver la sección 6. Para colas, orejas o pelo con huesos propios, la sección 5.
 
 ## 2. Reglas de dibujo
 
@@ -43,7 +43,26 @@ Opcionales: armas o accesorios (`espada.png`, `escudo.png`…), ver la sección 
 - **Aseprite**: *File › Export Sprite Sheet* con *Split Layers* + *Trim*, o un script de exportar capas.
 - **Krita**: *Herramientas › Scripts › Exportar capas*.
 
-## 5. Armas, accesorios y elementos móviles
+## 5. Huesos personalizados
+
+El esqueleto de ejemplo es un punto de partida: puedes añadir, quitar y reorganizar huesos para colas, orejas, pelo, alas, capas o cualquier pieza extra. Todo se hace en **Montaje**, panel *Huesos*:
+
+| Botón u opción | Qué hace |
+| --- | --- |
+| **+ Hijo** | Crea un hueso en la punta del seleccionado |
+| **+ Hermano** | Crea un hueso con el mismo padre que el seleccionado |
+| **+ Cadena…** | Crea varios huesos en fila (`cola1`, `cola2`…) con nombre, cantidad y largo; trae la inercia activada. Para colas, pelo, orejas largas, capas y cuerdas |
+| **Duplicar** | Copia el hueso y sus hijos (sin imágenes) |
+| **Espejar** | Copia la rama reflejada al otro lado y cambia `L` ↔ `R` en los nombres (`armUpperL` → `armUpperR`) |
+| **Renombrar** | Cambia el nombre en capas, mallas, keys y enganches |
+| **Borrar** | Borra la rama entera o solo ese hueso; en ese caso sus hijos y capas pasan al padre sin moverse |
+| **padre** | Cambia el padre del hueso en todo el personaje, sin moverlo de sitio |
+| **color** | Color del hueso en el lienzo y en la lista, para distinguir grupos; se exporta a Spine |
+| **Limitar giro al animar** | Grados mínimo y máximo respecto a la pose base; los respetan el arrastre y el IK, y se ven como un arco en Animar. Útil para codos, rodillas y cuello |
+
+En la lista, `∠` marca los huesos con giro limitado y `≈` los que tienen inercia.
+
+## 6. Armas, accesorios y elementos móviles
 
 No hace falta dibujar el personaje dos veces (con y sin arma, con y sin sombrero). **Cada accesorio es un PNG más**, colgado de un hueso.
 
@@ -56,7 +75,7 @@ No hace falta dibujar el personaje dos veces (con y sin arma, con y sin sombrero
 | Sombrero, casco, gafas | `head` | |
 | Mochila, carcaj | `torso` | Ponla **detrás** del torso en el orden de capas |
 | Cinturón, collar, joyas | `torso` | |
-| Capa, bufanda, pelo largo, correas | `torso` o `head`, como **cadena de 2–3 huesos** | Activa *Movimiento secundario* (abajo) |
+| Capa, bufanda, pelo largo, correas | `torso` o `head`, como **cadena de 2–3 huesos** (*+ Cadena…*) | Activa *Movimiento secundario* (abajo) |
 
 Pasos:
 1. **Montaje** → selecciona el hueso padre → **+ Hijo** → nombre del accesorio (`espada`, `casco`, `mochila`…). Colócalo.
@@ -79,7 +98,7 @@ Pasos:
 
 En **Exportar…** eliges qué capas incluir. Para tener `personaje_espada` y `personaje_sinarma`, exporta dos veces cambiando el nombre y desmarcando la capa.
 
-## 6. Animaciones fluidas
+## 7. Animaciones fluidas
 
 - **Curva "fluida"** (por defecto): interpola con spline y no frena en cada key. Usa *suave* solo donde quieras una pausa marcada y *escalón* para cortes.
 - **Movimiento secundario (inercia)**: en Montaje, selecciona un hueso de capa, bufanda, pelo o correa y activa *Movimiento secundario*. Reacciona con retraso al movimiento del cuerpo, sin keys. *Rigidez* baja = más suelto; *amortiguación* baja = más rebote. Funciona mejor en cadenas de 2–3 huesos. El personaje de ejemplo trae una bufanda.
@@ -87,7 +106,7 @@ En **Exportar…** eliges qué capas incluir. Para tener `personaje_espada` y `p
 - **Anticipación y squash & stretch**: antes de un salto o golpe, un frame de preparación en sentido contrario; usa *escX/escY* del root (ver `jump`).
 - Más frames por segundo o más frames por animación dan más suavidad al atlas exportado (a costa de tamaño).
 
-## 7. Montar el personaje en el editor
+## 8. Montar el personaje en el editor
 
 1. Abre `editor.html` (Chrome o Safari).
 2. Arrastra todos los PNG a la ventana (o **Importar PNGs**). Cada archivo reemplaza la capa del mismo nombre.
@@ -97,7 +116,7 @@ En **Exportar…** eliges qué capas incluir. Para tener `personaje_espada` y `p
 6. **Animar**: el catálogo (idle, walk, run, jump, fall, attack, hit, death, y `lanzar` como ejemplo de granada) ya viene hecho; retoca poses.
 7. **Guardar proyecto** (`.skel.json`, incluye las imágenes) y **Exportar…**.
 
-## 8. Exportar para el juego
+## 9. Exportar para el juego
 
 - **SpriteKit**: zip con la carpeta `personaje.atlas/` (un PNG por frame: `walk_000.png`…) y `personaje_anims.json` (fps, loop, frames y `anchorPoint` en los pies). Arrastra la carpeta `.atlas` a Xcode.
 - **Atlas PNG + JSON**: una sola imagen y un JSON tipo TexturePacker (Phaser, Godot, etc.).
