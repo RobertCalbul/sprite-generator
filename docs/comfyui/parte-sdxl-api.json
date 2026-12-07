@@ -1,0 +1,141 @@
+{
+ "ck": {
+  "class_type": "CheckpointLoaderSimple",
+  "inputs": {
+   "ckpt_name": "Illustrious-XL-v1.0.safetensors"
+  }
+ },
+ "lora0": {
+  "class_type": "LoraLoader",
+  "inputs": {
+   "model": [
+    "ck",
+    0
+   ],
+   "clip": [
+    "ck",
+    1
+   ],
+   "lora_name": "<lora_de_la_sesion>.safetensors",
+   "strength_model": 0.7,
+   "strength_clip": 0.7
+  }
+ },
+ "neg": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "lora0",
+    1
+   ],
+   "text": "photo, 3d render, blurry, text, watermark, multiple characters, background scenery, shadow"
+  }
+ },
+ "0_load": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "base.png"
+  }
+ },
+ "0_ipl": {
+  "class_type": "IPAdapterUnifiedLoader",
+  "inputs": {
+   "model": [
+    "lora0",
+    0
+   ],
+   "preset": "PLUS (high strength)"
+  }
+ },
+ "0_ipa": {
+  "class_type": "IPAdapterAdvanced",
+  "inputs": {
+   "model": [
+    "0_ipl",
+    0
+   ],
+   "ipadapter": [
+    "0_ipl",
+    1
+   ],
+   "image": [
+    "0_load",
+    0
+   ],
+   "weight": 0.8,
+   "weight_type": "linear",
+   "combine_embeds": "concat",
+   "start_at": 0.0,
+   "end_at": 1.0,
+   "embeds_scaling": "V only"
+  }
+ },
+ "0_pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "lora0",
+    1
+   ],
+   "text": "<palabras clave del LoRA>, <ISOLATED + descripción + indicación de la parte>"
+  }
+ },
+ "0_lat": {
+  "class_type": "EmptyLatentImage",
+  "inputs": {
+   "width": 512,
+   "height": 1024,
+   "batch_size": 1
+  }
+ },
+ "0_ks": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "0_ipa",
+    0
+   ],
+   "positive": [
+    "0_pos",
+    0
+   ],
+   "negative": [
+    "neg",
+    0
+   ],
+   "latent_image": [
+    "0_lat",
+    0
+   ],
+   "seed": 101,
+   "steps": 28,
+   "cfg": 6,
+   "sampler_name": "dpmpp_2m",
+   "scheduler": "karras",
+   "denoise": 1
+  }
+ },
+ "0_dec": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "0_ks",
+    0
+   ],
+   "vae": [
+    "ck",
+    2
+   ]
+  }
+ },
+ "0_save": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "0_dec",
+    0
+   ],
+   "filename_prefix": "skel_parte"
+  }
+ }
+}

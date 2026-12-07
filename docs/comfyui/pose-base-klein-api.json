@@ -1,0 +1,154 @@
+{
+ "1": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "flux-2-klein-4b-fp8.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "2": {
+  "class_type": "ModelSamplingAuraFlow",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "shift": 3
+  }
+ },
+ "3": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+   "type": "flux2",
+   "device": "default"
+  }
+ },
+ "8": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "flux2-vae.safetensors"
+  }
+ },
+ "0_pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "3",
+    0
+   ],
+   "text": "<descripción> + the same character as in the reference image, full body, seen exactly from the side facing right, standing straight in a neutral pose, arms hanging down and held slightly away from the body, legs slightly apart, empty hands, no weapon, plain flat white background"
+  }
+ },
+ "0_load": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "referencia.png"
+  }
+ },
+ "0_scale": {
+  "class_type": "ImageScaleToTotalPixels",
+  "inputs": {
+   "image": [
+    "0_load",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1.0,
+   "resolution_steps": 16
+  }
+ },
+ "0_enc": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "0_scale",
+    0
+   ],
+   "vae": [
+    "8",
+    0
+   ]
+  }
+ },
+ "0_ref": {
+  "class_type": "ReferenceLatent",
+  "inputs": {
+   "conditioning": [
+    "0_pos",
+    0
+   ],
+   "latent": [
+    "0_enc",
+    0
+   ]
+  }
+ },
+ "0_neg": {
+  "class_type": "ConditioningZeroOut",
+  "inputs": {
+   "conditioning": [
+    "0_ref",
+    0
+   ]
+  }
+ },
+ "0_lat": {
+  "class_type": "EmptyFlux2LatentImage",
+  "inputs": {
+   "width": 832,
+   "height": 1216,
+   "batch_size": 1
+  }
+ },
+ "0_ks": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "2",
+    0
+   ],
+   "positive": [
+    "0_ref",
+    0
+   ],
+   "negative": [
+    "0_neg",
+    0
+   ],
+   "latent_image": [
+    "0_lat",
+    0
+   ],
+   "seed": 100,
+   "steps": 8,
+   "cfg": 1,
+   "sampler_name": "res_multistep",
+   "scheduler": "simple",
+   "denoise": 1
+  }
+ },
+ "0_dec": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "0_ks",
+    0
+   ],
+   "vae": [
+    "8",
+    0
+   ]
+  }
+ },
+ "0_save": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "0_dec",
+    0
+   ],
+   "filename_prefix": "skel_base"
+  }
+ }
+}

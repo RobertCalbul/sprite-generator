@@ -13,6 +13,10 @@ Guía para el artista: `docs/guia-partes.md`. Ejemplo de entrada: `ejemplo/parte
 
 Responde en español y de forma concisa.
 
+## 0. Si las partes vienen de ComfyUI
+
+Si el usuario tiene una ilustración entera (por ejemplo, generada con ComfyUI, con el arma en las manos y partes tapadas), primero hay que sacar las partes: sigue el skill `comfyui-partes-personaje` (pose base, una generación por parte con la ilustración como referencia, recorte, lado lejano oscurecido). Lo hace `tools/comfy/partes.py`, con el checkpoint y los LoRA de la sesión. Resumen para humanos: `docs/comfyui.md`.
+
 ## 1. Revisar las partes PNG que entrega el usuario
 
 Antes de importar, comprueba esto en la carpeta:
