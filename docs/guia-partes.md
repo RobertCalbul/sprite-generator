@@ -108,7 +108,7 @@ En **Exportar…** eliges qué capas incluir. Para tener `personaje_espada` y `p
 
 ## 8. Montar el personaje en el editor
 
-1. Abre `editor.html` (Chrome o Safari).
+1. Abre `editor.html` (Chrome o Safari). Al abrirse carga el personaje de ejemplo (botón **Ejemplo**). Para partir de cero, **Vacío** borra todo y deja solo el hueso `root`; luego crea tus huesos con *+ Hijo* o *+ Cadena…*.
 2. Arrastra todos los PNG a la ventana (o **Importar PNGs**). Cada archivo reemplaza la capa del mismo nombre.
 3. **Montaje** → *Mover huesos* con *Imágenes fijas* activo: arrastra cada hueso para que su círculo quede sobre la articulación; arrastra la punta para girarlo y ajustar el largo.
 4. *Mover imagen* para corregir la posición de una parte respecto a su hueso.

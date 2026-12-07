@@ -53,7 +53,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <button id="bUndo" title="Ctrl+Z">↶</button><button id="bRedo" title="Ctrl+Shift+Z">↷</button>
   <span class="sp"></span>
   <button id="bImport">Importar PNGs</button>
-  <button id="bNew">Nuevo</button>
+  <button id="bEmpty" title="Borra todo y deja solo el hueso root: sin capas, imágenes ni animaciones">Vacío</button><button id="bNew" title="Carga el personaje de ejemplo con sus animaciones">Ejemplo</button>
   <button id="bOpen">Abrir</button>
   <button id="bSave">Guardar proyecto</button>
   <button id="bExport" style="border-color:var(--acc)">Exportar…</button>
@@ -261,7 +261,8 @@ const undoS=[],redoS=[];
 
 function snapshot(){const{images,...rest}=P;return JSON.stringify(rest)}
 function pushUndo(){undoS.push(snapshot());if(undoS.length>150)undoS.shift();redoS.length=0;dirty()}
-function restore(s){editVer++;const imgs=P.images;P=JSON.parse(s);P.images=imgs;fixCur();refreshAll()}
+function restore(s){editVer++;const imgs=P.images;P=JSON.parse(s);P.images={...imgs};
+  for(const n in P.parts)if(!P.images[n]&&IMG[n]&&IMG[n]._src)P.images[n]=IMG[n]._src;fixCur();refreshAll()} // recupera imágenes borradas (p. ej. tras «Vacío»)
 function undo(){if(!undoS.length)return;redoS.push(snapshot());restore(undoS.pop())}
 function redo(){if(!redoS.length)return;undoS.push(snapshot());restore(redoS.pop())}
 let saveT=null;
@@ -868,6 +869,8 @@ $('tBone').onclick=()=>{setupTool='bone';refreshPanels()};$('tImg').onclick=()=>
 $('mAnim').onclick=()=>{cur.mode='anim';refreshAll()};
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;
 $('bImport').onclick=()=>{replaceTarget=null;$('fPng').click()};
+$('bEmpty').onclick=()=>{if(!confirm('¿Empezar de cero? Se borran todos los huesos, capas, imágenes y animaciones; queda solo el hueso root.\nSe pierde lo no guardado (Deshacer lo recupera mientras no cierres la página).'))return;pushUndo();
+  cur.mode='setup';cur.bone='root';cur.slot=null;cur.frame=0;cur.t=0;setProject({version:1,bones:[{name:'root',parent:null,x:0,y:0,rot:0,len:0}],slots:[],parts:{},images:{},anims:{}})};
 $('bNew').onclick=()=>{if(confirm('¿Empezar con el personaje de ejemplo? Se pierde lo no guardado.')){pushUndo();setProject(defaultProject())}};
 $('bOpen').onclick=()=>$('fProj').click();
 $('fProj').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f)};

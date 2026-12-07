@@ -33,7 +33,7 @@ Si hay que recortar márgenes: `im.crop(im.getbbox())`.
 
 ## 2. Flujo en el editor (para guiar al usuario)
 
-1. Abrir `editor.html` en Chrome o Safari y arrastrar los PNG a la ventana. Cada archivo va a la capa con su mismo nombre; si no existe esa capa, crea una nueva en el hueso que tenga ese nombre o en el hueso seleccionado.
+1. Abrir `editor.html` en Chrome o Safari. **Ejemplo** carga el personaje de muestra; **Vacío** borra todo (huesos, capas, imágenes y animaciones) y deja solo `root`, para armar un esqueleto propio. Arrastrar los PNG a la ventana. Cada archivo va a la capa con su mismo nombre; si no existe esa capa, crea una nueva en el hueso que tenga ese nombre o en el hueso seleccionado.
 2. **Montaje**:
    - Con *Mover huesos* y *Imágenes fijas* activo, colocar cada articulación sobre el dibujo. Arrastrar la punta del hueso lo gira y cambia el largo.
    - *Escalar esqueleto…* adapta el tamaño de todo el esqueleto de una vez.
