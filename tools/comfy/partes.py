@@ -26,15 +26,19 @@ BASE = ("the same character as in the reference image, full body, seen exactly f
         "slightly apart so both are visible, empty hands, holding nothing, no weapon, no props, plain flat white background")
 # parte → (indicación, ancho, alto). Las piernas y brazos van verticales: así los coloca el editor en la pose base.
 PARTS = {
-    "head": ("only the head of the character with a short neck stub, seen from the side facing right, nothing below the neck", 768, 768),
-    "torso": ("only the torso of the character, from the base of the neck to the hips, upright, seen from the side, without "
-              "head, without arms, without legs, rounded at the shoulder and the hip", 768, 1024),
-    "armUpperL": ("only the upper arm of the character, from the shoulder to the elbow, hanging straight down, vertical, "
-                  "both ends rounded like a capsule", 512, 1024),
-    "armLowerL": ("only the forearm and the open hand of the character, from the elbow to the fingertips, hanging straight "
-                  "down, vertical, the elbow end rounded", 512, 1024),
-    "legUpperL": ("only the thigh of the character, from the hip to the knee, vertical, both ends rounded like a capsule", 512, 1024),
-    "legLowerL": ("only the lower leg of the character, from the knee to the ankle, vertical, both ends rounded", 512, 1024),
+    "head": ("a single severed head of the character with only a short neck stub, cut cleanly below the jaw, seen from the side "
+             "facing right; no shoulders, no body, no scarf, no wings, nothing below the neck", 768, 768),
+    "torso": ("a single torso piece of the character like a mannequin bust: chest, belly and hips with the clothing it wears, seen "
+              "from the side, upright; the head, the neck, both arms, both wings and both legs are cut off and missing, "
+              "rounded at the shoulder and at the hip", 768, 1024),
+    "armUpperL": ("a single upper arm of the character, shoulder to elbow only, drawn with the same inked muscles and texture, "
+                  "hanging straight down, vertical, rounded at both ends; no forearm, no hand, no body", 512, 1024),
+    "armLowerL": ("a single forearm and open hand of the character, from the elbow to the fingertips, hanging straight down, "
+                  "vertical, the elbow end rounded; no upper arm, no body", 512, 1024),
+    "legUpperL": ("one single thigh of the character, hip to knee only, drawn alone, vertical, rounded at both ends; only one, "
+                  "not a pair; no lower leg, no foot, no body", 512, 1024),
+    "legLowerL": ("one single lower leg of the character, knee to ankle only, drawn alone, vertical, rounded at both ends; only "
+                  "one, not a pair; no thigh, no foot, no body", 512, 1024),
     "footL": ("only the foot of the character, from the ankle down, seen from the side, toes pointing right, resting flat", 1024, 512),
 }
 MIRROR = {"armUpperR": "armUpperL", "armLowerR": "armLowerL", "legUpperR": "legUpperL", "legLowerR": "legLowerL", "footR": "footL",

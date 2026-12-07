@@ -50,6 +50,15 @@ Los pasos son los mismos siempre; lo que cambia es **cómo se saca cada parte**,
 - En el editor, `wingL` es hijo del torso y `wingR` se crea con *Espejar* (`bone copy wingL --mirror`) y se dibuja **detrás del torso** (`order`).
 - Si el ala tiene que flexionarse, sepárala en segmentos `wingL1.png`, `wingL2.png`… (del hombro a la punta) y créalos como cadena: `chain wingL --parent torso --count 2`.
 
+### Qué esperar de cada ruta (probado el 7 dic 2026 con Flux 2 Klein 4B)
+
+Con el gallo soldado de Robert, la ruta A dio:
+- **Bien a la primera:** la pose base (mismo personaje, de perfil, manos vacías y sin arma), el rifle, el pie, el antebrazo con la mano y el torso (este con el prompt de «busto de maniquí»).
+- **Mal:** la cabeza (sale el personaje entero), el brazo y las piernas. Klein 4B tiende a dibujar el personaje completo o el par de piernas en vez de una sola parte, aunque el prompt lo prohíba. Cambiar la semilla ayuda poco.
+- **Peor:** pedirle a Klein que «borre todo menos la parte» de la pose base (modo edición). Pierde el estilo y los colores.
+
+Así que la ruta A sirve para el torso, las manos, los pies y los accesorios. Para la cabeza y las extremidades, la ruta B es la fiable: segmentar la pose base, que ya está bien dibujada. Si el ComfyUI no tiene SAM ni GroundingDINO, hay que instalarlos (por ejemplo, `ComfyUI-segment-anything-2` o `comfyui_segment_anything`), y conviene un nodo de quitar fondo como BiRefNet o RMBG. Pide permiso al usuario antes de instalar nodos en su servidor. Sin esos nodos, recorta esas partes a mano de `_base.png` (con el editor de imágenes del usuario) e inpinta el solape con Klein.
+
 ## 3. El script: `tools/comfy/partes.py`
 
 Hace los pasos 1–6 contra el ComfyUI (variable `COMFY`; por defecto `http://192.168.0.241:8188`). Necesita Python 3 con Pillow; el recorte usa Swift (macOS). No rehace lo que ya existe: borra un archivo para regenerarlo.
