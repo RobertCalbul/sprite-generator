@@ -47,6 +47,8 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
 <header>
   <h1>Esqueleto 2D</h1>
   <div class="seg"><button id="mSetup">Montaje</button><button id="mAnim" class="on">Animar</button></div>
+  <span id="setupTools" style="display:none" class="seg"><button id="tBone" class="on" title="Arrastra el hueso para moverlo; arrastra su punta para girarlo y cambiar el largo">Mover huesos</button><button id="tImg" title="Arrastra una imagen para moverla respecto a su hueso">Mover imagen</button></span>
+  <label id="compWrap" style="display:none;color:var(--mute)" title="Al mover un hueso, las imágenes y los huesos hijos se quedan donde están"><input type="checkbox" id="comp" checked> Imágenes fijas</label>
   <button id="bUndo" title="Ctrl+Z">↶</button><button id="bRedo" title="Ctrl+Shift+Z">↷</button>
   <span class="sp"></span>
   <button id="bImport">Importar PNGs</button>
@@ -81,7 +83,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <h3>Ayuda</h3>
   <div class="hint">
     <b>Animar:</b> arrastra un hueso para rotarlo (crea key). <kbd>Shift</kbd>+arrastrar extremo = IK de 2 huesos (mano/pie). <kbd>Alt</kbd>+arrastrar o raíz = mover.<br>
-    <b>Montaje:</b> arrastra el círculo de la articulación para mover el pivote, el resto para rotar; <kbd>Shift</kbd> cambia el largo; <kbd>Ctrl</kbd>+arrastrar mueve la imagen respecto al hueso.<br>
+    <b>Montaje</b> (para ajustar el esqueleto a tus imágenes): con <i>Mover huesos</i>, arrastra un hueso para moverlo y su punta para girarlo y cambiar el largo. Con <i>Imágenes fijas</i> activo, las imágenes no se mueven con el hueso. Con <i>Mover imagen</i>, arrastras la imagen.<br>
     Rueda = zoom, arrastrar fondo = mover vista.<br>
     <kbd>Espacio</kbd> play · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>K</kbd> key · <kbd>Supr</kbd> borrar key · <kbd>Ctrl+C/V</kbd> copiar pose · <kbd>M</kbd> pegar espejada (I↔D)
   </div>
@@ -362,7 +364,7 @@ function draw(){
   const W=computeWorld(A,t);
   renderPose(g,V,W,drawOrderAt(A,t),{wire:cur.mode==='setup'});
   if(document.getElementById('showBones').checked)drawBones(V,W);
-  document.getElementById('hud').textContent=(cur.mode==='setup'?'MONTAJE · pose base':'ANIMAR · '+(cur.anim||'-')+' · frame '+Math.floor(t))+(cur.bone?' · hueso: '+cur.bone:'');
+  document.getElementById('hud').textContent=(cur.mode==='setup'?'MONTAJE · pose base (ajusta aquí los huesos a tus imágenes)':'ANIMAR (para ajustar huesos a la imagen usa Montaje) · '+(cur.anim||'-')+' · frame '+Math.floor(t))+(cur.bone?' · hueso: '+cur.bone:'');
 }
 function drawBones(V,W){
   g.setTransform(...V);const z=view.z;
@@ -392,13 +394,14 @@ cv.addEventListener('pointerdown',e=>{
   if(cur.playing)togglePlay();
   const W=computeWorld(A,cur.t);
   if(e.button===1||e.button===2){drag={type:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};return}
-  if(cur.mode==='setup'&&(e.ctrlKey||e.metaKey)){const s=pickSlot(p,W);if(s){pushUndo();cur.slot=s.name;const pt=P.parts[s.part];drag={type:'part',pt,inv:M.inv(W[s.bone]),start:M.ap(M.inv(W[s.bone]),p[0],p[1]),ox:pt.ox,oy:pt.oy};refreshPanels();return}}
+  if(cur.mode==='setup'&&(setupTool==='img'||e.ctrlKey||e.metaKey)){const s=pickSlot(p,W);if(s){pushUndo();cur.slot=s.name;const pt=P.parts[s.part];drag={type:'part',pt,inv:M.inv(W[s.bone]),start:M.ap(M.inv(W[s.bone]),p[0],p[1]),ox:pt.ox,oy:pt.oy};refreshPanels();return}}
   const b=pickBone(p,W);
   if(!b){drag={type:'pan',sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};return}
   cur.bone=b.name;const sl=P.slots.find(s=>s.bone===b.name);if(sl)cur.slot=sl.name;
   pushUndo();
   const o=M.ap(W[b.name],0,0);const nearOrigin=Math.hypot(p[0]-o[0],p[1]-o[1])<5/view.z;
-  if(cur.mode==='setup'){drag={type:nearOrigin&&b.parent?'smove':(b.parent?'srot':'smove'),b,shift:e.shiftKey}}
+  if(cur.mode==='setup'){const tip=M.ap(W[b.name],b.len,0);const nearTip=b.len>0&&Math.hypot(p[0]-tip[0],p[1]-tip[1])<Math.min(10/view.z,b.len*0.4);
+    drag={type:(nearTip||e.shiftKey)&&!nearOrigin?'srot':'smove',b,shift:true,grab:nearOrigin?[0,0]:[p[0]-o[0],p[1]-o[1]]}}
   else{
     if(!A){drag=null;return}
     if(e.shiftKey&&b.parent&&bone(b.parent).parent!==null)drag={type:'ik',b};
@@ -411,8 +414,8 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;const p=worldPt(e);const A
   if(drag.type==='pan'){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
   if(drag.type==='part'){const q=M.ap(drag.inv,p[0],p[1]);drag.pt.ox=Math.round(drag.ox+q[0]-drag.start[0]);drag.pt.oy=Math.round(drag.oy+q[1]-drag.start[1]);refreshPanels(true);return}
   const b=drag.b;const W=computeWorld(A,cur.t);const PW=b.parent?W[b.parent]:M.I;
-  if(drag.type==='smove'){const q=M.ap(M.inv(PW),p[0],p[1]);b.x=Math.round(q[0]);b.y=Math.round(q[1])}
-  else if(drag.type==='srot'){const q=M.ap(M.inv(PW),p[0],p[1]);const ang=Math.atan2(q[1]-b.y,q[0]-b.x)*R2D;b.rot=Math.round(ang);if(drag.shift)b.len=Math.round(Math.hypot(q[0]-b.x,q[1]-b.y))}
+  if(drag.type==='smove'){const q=M.ap(M.inv(PW),p[0]-drag.grab[0],p[1]-drag.grab[1]);setupChange(b,()=>{b.x=Math.round(q[0]);b.y=Math.round(q[1])})}
+  else if(drag.type==='srot'){const q=M.ap(M.inv(PW),p[0],p[1]);const ang=Math.atan2(q[1]-b.y,q[0]-b.x)*R2D;setupChange(b,()=>{b.rot=Math.round(ang);b.len=Math.max(1,Math.round(Math.hypot(q[0]-b.x,q[1]-b.y)))})}
   else if(drag.type==='rot'){const o=M.ap(W[b.name],0,0);const worldAng=Math.atan2(p[1]-o[1],p[0]-o[0])*R2D;const loc=worldAng-M.rot(PW);
     setKeyVals(b.name,{rot:normAng(loc-b.rot,offsetAt(A,b.name,cur.frame).rot)})}
   else if(drag.type==='move'){const q=M.ap(M.inv(PW),p[0],p[1]);setKeyVals(b.name,{x:Math.round(q[0]-b.x),y:Math.round(q[1]-b.y)})}
@@ -423,6 +426,12 @@ cv.addEventListener('pointerup',()=>{if(drag&&drag.type!=='pan')dirty();drag=nul
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();const mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height*0.68;
   const f=Math.exp(-e.deltaY*0.0015),nz=clamp(view.z*f,0.3,12);const k=nz/view.z;view.x=mx-(mx-view.x)*k;view.y=my-(my-view.y)*k;view.z=nz},{passive:false});
+let setupTool='bone';
+// Cambia la pose base de un hueso; si "Imágenes fijas" está activo, sus imágenes y huesos hijos se quedan en su sitio.
+function setupChange(b,fn){const L0=setupLocal(b);fn();if(!$('comp').checked)return;const Q=M.mul(M.inv(setupLocal(b)),L0);const qr=M.rot(Q);
+  if(Math.abs(qr)<1e-6&&Math.abs(Q[4])<1e-6&&Math.abs(Q[5])<1e-6)return;
+  for(const c of children(b.name)){const p=M.ap(Q,c.x,c.y);c.x=round1(p[0]);c.y=round1(p[1]);c.rot=round1(c.rot+qr)}
+  for(const s of P.slots){if(s.bone!==b.name||!s.part)continue;const pt=P.parts[s.part];if(!pt)continue;const p=M.ap(Q,pt.ox,pt.oy);pt.ox=round1(p[0]);pt.oy=round1(p[1]);pt.rot=round1(pt.rot+qr)}}
 function normAng(a,ref){while(a-ref>180)a-=360;while(a-ref<-180)a+=360;return Math.round(a*10)/10}
 function solveIK(b,target,A,W){
   const pa=bone(b.parent);const PW=pa.parent?W[pa.parent]:M.I;
@@ -481,8 +490,9 @@ function refreshPanels(light){
         el('span',{textContent:' '.repeat(depth*3)+(has?'◆ ':'· ')+b.name})));walk(b.name,depth+1)}};
     walk(null,0)}
   const bp=$('boneProps');bp.innerHTML='';const b=bone(cur.bone);
-  if(b){if(cur.mode==='setup'){bp.append(el('h3',{textContent:'Montaje: '+b.name}),
-      el('div',{class:'row'},...numRow('x',b,'x'),...numRow('y',b,'y')),el('div',{class:'row'},...numRow('rot',b,'rot'),...numRow('largo',b,'len')))}
+  if(b){if(cur.mode==='setup'){const tmp={x:b.x,y:b.y,rot:b.rot,len:b.len};const mk=(l,k)=>{const[a,i]=numRow(l,tmp,k);i.addEventListener('input',()=>setupChange(b,()=>{b[k]=tmp[k]}));return[a,i]};
+      bp.append(el('h3',{textContent:'Montaje: '+b.name}),
+      el('div',{class:'row'},...mk('x','x'),...mk('y','y')),el('div',{class:'row'},...mk('rot','rot'),...mk('largo','len')))}
     else if(anim()){const A=anim();let k=(A.bones[b.name]||[]).find(q=>q.t===cur.frame);const o=offsetAt(A,b.name,cur.frame);
       bp.append(el('h3',{textContent:'Frame '+cur.frame+': '+b.name+(k?' (key)':'')}));
       const tmp=k||{rot:round1(o.rot),x:round1(o.x),y:round1(o.y),sx:o.sx,sy:o.sy};
@@ -516,7 +526,8 @@ function refreshPanels(light){
   // anim
   const A=anim();$('aFps').value=A?A.fps:'';$('aFrames').value=A?A.frames:'';$('aLoop').checked=!!(A&&A.loop);
   if(!light){const al=$('animList');al.innerHTML='';for(const n in P.anims)al.append(el('div',{class:'it'+(n===cur.anim?' sel':''),onclick:()=>{cur.anim=n;cur.frame=0;cur.t=0;refreshAll()}},el('span',{textContent:n+'  ·  '+P.anims[n].frames+'f'+(P.anims[n].loop?' ⟳':'')})))}
-  $('mSetup').classList.toggle('on',cur.mode==='setup');$('mAnim').classList.toggle('on',cur.mode==='anim');
+  $('mSetup').classList.toggle('on',cur.mode==='setup');$('setupTools').style.display=$('compWrap').style.display=cur.mode==='setup'?'':'none';
+  $('tBone').classList.toggle('on',setupTool==='bone');$('tImg').classList.toggle('on',setupTool==='img');$('mAnim').classList.toggle('on',cur.mode==='anim');
 }
 let replaceTarget=null;
 
@@ -731,6 +742,7 @@ async function exportSpine(){
 
 // ================= Botones =================
 $('mSetup').onclick=()=>{cur.mode='setup';if(cur.playing)togglePlay();refreshAll()};
+$('tBone').onclick=()=>{setupTool='bone';refreshPanels()};$('tImg').onclick=()=>{setupTool='img';refreshPanels()};
 $('mAnim').onclick=()=>{cur.mode='anim';refreshAll()};
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;
 $('bImport').onclick=()=>{replaceTarget=null;$('fPng').click()};
