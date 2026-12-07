@@ -130,6 +130,19 @@ sprite.anchorPoint = CGPoint(x: anchor.x, y: anchor.y)
 sprite.run(.repeatForever(.animate(with: frames, timePerFrame: 1.0 / Double(anims["walk"]!.fps))))
 ```
 
+## 10. Sin ratón (CLI)
+
+Todo lo anterior también se puede hacer desde la terminal con `node tools/skel.mjs <proyecto.skel.json> <comando>`, o pidiéndoselo a Claude con `/skel`. Por ejemplo, para montar un personaje con tus PNG y ver cómo queda:
+
+```bash
+node tools/skel.mjs heroe.skel.json new --example     # esqueleto de ejemplo con sus animaciones
+node tools/skel.mjs heroe.skel.json import mis-partes/*.png
+node tools/skel.mjs heroe.skel.json render pose-base.png --labels
+node tools/skel.mjs heroe.skel.json sheet walk walk.png
+```
+
+La lista completa de comandos está en `node tools/skel.mjs help` y en el skill `editor-esqueleto`.
+
 ## Checklist rápida
 
 - [ ] 13 PNG con los nombres de la tabla (+ armas y accesorios, cada uno en su PNG)

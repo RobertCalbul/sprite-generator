@@ -1,6 +1,6 @@
 ---
 name: editor-esqueleto
-description: Usar el editor web de animación 2D por esqueleto (repo sprite-generator) para preparar partes PNG, montar el personaje, crear o corregir animaciones en .skel.json y exportar atlas para SpriteKit, Phaser o Spine.
+description: Usar el editor web de animación 2D por esqueleto (repo sprite-generator) y su CLI `tools/skel.mjs` para preparar partes PNG, armar el esqueleto, crear o corregir animaciones en .skel.json, previsualizarlas en PNG y exportar atlas para SpriteKit, Phaser o Spine sin usar el ratón.
 ---
 
 # Editor de esqueleto 2D
@@ -8,6 +8,8 @@ description: Usar el editor web de animación 2D por esqueleto (repo sprite-gene
 El editor es un único archivo, `editor.html`, en la raíz del repo `RobertCalbul/sprite-generator`. Tiene un personaje separado en partes PNG, huesos con pivotes y animaciones guardadas como keyframes. El atlas no se dibuja nunca: se exporta desde el editor.
 
 Guía para el artista: `docs/guia-partes.md`. Ejemplo de entrada: `ejemplo/partes/`.
+
+**Para hacer el trabajo tú mismo, usa la CLI** (sección 4): controla el editor completo sin ratón y mira el resultado con `render` o `sheet`. La interfaz es para que el usuario la use a mano.
 
 Responde en español y de forma concisa.
 
@@ -86,7 +88,7 @@ Este es el formato que se edita cuando hay que crear o corregir animaciones sin 
 - `t` es el número de frame. Si `loop` es true, el último key interpola de vuelta hacia el primero; no repitas el frame 0 al final.
 - `ease` puede ser `spline` (fluida, la de por defecto), `smooth` (frena en cada key), `linear` o `step`.
 - `vis` sobrescribe `hidden`: una capa oculta por defecto se muestra solo desde los frames que tengan un key con `on: true`.
-- Para crear un cambio de `parents` sin saltos, usa el selector *enganche* del editor (o `__skel` en headless). A mano tendrías que recalcular `x/y/rot` relativos al nuevo padre.
+- Para crear un cambio de `parents` sin saltos, usa el selector *enganche* del editor o `attach` en la CLI. A mano tendrías que recalcular `x/y/rot` relativos al nuevo padre.
 - Convenciones del personaje, que mira a la derecha:
   - Muslo o brazo con `rot` negativo: se mueven hacia delante.
   - Rodilla con `rot` positivo: se dobla hacia atrás, que es lo natural.
@@ -95,22 +97,46 @@ Este es el formato que se edita cuando hay que crear o corregir animaciones sin 
   - Raíz con `y` negativo: el cuerpo sube.
 - Para crear una animación nueva, partir de una del catálogo (idle, walk, run, jump, fall, attack, hit, death) y ajustar sus valores. Si es simétrica, desfasar media animación entre los huesos L y R.
 
-Edita el JSON con un script de Python que lo lea, lo modifique y lo vuelva a escribir. Nunca reescribas a mano el campo `images`.
+Para editar, usa la CLI (sección 4) en vez de tocar el JSON: mantiene el orden de los huesos, recalcula enganches sin saltos y guarda de forma atómica. Nunca abras el `.skel.json` con `cat` ni lo reescribas a mano: el campo `images` trae los PNG en base64 y llena el contexto. Para leerlo usa `info` o `get`.
 
-## 4. Exportar sin interfaz (headless)
+## 4. CLI: controlar el editor sin ratón
 
-El editor expone `window.__skel`, con `P`, `cur`, `setProject`, `renderFrames` y `exportSpine`. Con Playwright y Chrome:
+`tools/skel.mjs` abre `editor.html` en Chrome, Edge, Chromium o Brave sin ventana, con un perfil temporal (no toca el autoguardado del usuario), ejecuta los comandos con la API `window.skel` del propio editor y guarda el proyecto. Es la misma lógica que la interfaz. No necesita `npm install`; solo Node 18+ y un navegador Chromium (`SKEL_BROWSER=/ruta` si no lo encuentra). Cada llamada tarda unos 2–3 s: para muchos pasos usa `batch`.
 
-```js
-const {chromium} = require('playwright'); const fs = require('fs');
-const b = await chromium.launch(); const p = await b.newPage({acceptDownloads: true});
-await p.goto('file://' + process.cwd() + '/editor.html');
-await p.evaluate(j => __skel.setProject(JSON.parse(j)), fs.readFileSync('personaje.skel.json', 'utf8'));
-await p.click('#bExport'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#exSK')]);
-await dl.saveAs('personaje_spritekit.zip');
+Ruta: `tools/skel.mjs` en la raíz del repo; en el Mac de Robert, `~/Documents/GitHub/sprite-generator/tools/skel.mjs`. Ayuda completa: `node tools/skel.mjs help`.
+
+```bash
+S=~/Documents/GitHub/sprite-generator/tools/skel.mjs
+node $S heroe.skel.json new                      # solo el hueso root (--example: el personaje de muestra)
+node $S heroe.skel.json bone add torso --parent root --rot -90 --len 46
+node $S heroe.skel.json bone copy armUpperL --mirror   # crea armUpperR y sus hijos, reflejados
+node $S heroe.skel.json chain cola --parent torso --count 4 --len 12
+node $S heroe.skel.json import partes/*.png      # cada PNG a la capa (o al hueso) con su nombre
+node $S heroe.skel.json anim add saludo --frames 12 --fps 12 --loop
+node $S heroe.skel.json pose saludo 6 '{"armUpperL":{"rot":-100},"armLowerL":{"rot":40}}'
+node $S heroe.skel.json info                     # árbol de huesos, capas, animaciones y keys
+node $S heroe.skel.json sheet saludo hoja.png    # todos los frames en una imagen: mírala con Read
+node $S heroe.skel.json export spritekit build --anims saludo --name heroe
 ```
 
-Para revisar poses, pon `__skel.cur.anim` y `__skel.cur.frame`/`cur.t`, haz una captura de pantalla y mírala.
+Comandos:
+
+| Grupo | Comandos |
+| --- | --- |
+| Proyecto | `new [--example]`, `info [--json]`, `get [ruta]` |
+| Huesos | `bone add <n> [--parent --x --y --rot --len --color --dyn r,a --lim min,max]`, `bone set <n> [mismo + --keep-images; off quita color, dyn o lim]`, `bone del <n> [--keep-children]`, `bone rename <n> <nuevo>`, `bone copy <n> [--mirror]`, `chain <base> [--parent --count --len --no-dyn]`, `scale <factor>` |
+| Capas | `import <png>... [--bone --slot]`, `part <capa> [--ox --oy --rot --scale --px --py --bone --blend]`, `slot <capa> [--bone --hide --show --rename]`, `slot del <capa>`, `order c1,c2,…` (de atrás hacia delante), `fuse <a> <b>`, `unfuse <capa>` |
+| Animación | `anim list/add/set/del/rename`, `key <anim> <frame> <hueso> [--rot --x --y --sx --sy --ease --limit]`, `pose <anim> <frame> '<json>'`, `key del <anim> <frame> [hueso]`, `copypose <anim> <f> <anim2> <f2> [--mirror]`, `attach <anim> <f> <hueso> <padre\|none>`, `vis <anim> <f> <capa> on\|off`, `zorder <anim> <f> c1,c2,…` |
+| Ver y exportar | `render <png> [--anim --frame --scale --labels --no-bones --no-bg]`, `sheet <anim> <png> [--scale --step --cols]`, `export spritekit\|atlas\|spine <carpeta> [--anims --scale --pixel --name --exclude]` |
+| Avanzado | `eval '<js>'` (tiene `skel`, `P`, `bone()`, `setKeyVals()`… y devuelve JSON), `batch <archivo\|->`, `--dry-run` |
+
+Notas:
+- `batch`: un comando por línea, sin el nombre del proyecto; `#` comenta. Usa comillas en los argumentos con espacios o JSON: `eval "bone('head')"`.
+- `key` crea o cambia un key; los valores son desplazamientos sobre la pose base. `--limit` aplica el límite de giro del hueso; sin él, el valor se guarda tal cual.
+- `attach` calcula la pose para que el hueso no salte al cambiar de padre (granada que sale de la mano).
+- `export spritekit` escribe `<nombre>.atlas/` con un PNG por frame, `<nombre>_anims.json` (fps, loop, frames y `anchorPoint`) y `LEEME.txt`. `atlas` da un PNG con JSON tipo TexturePacker, y `spine` da JSON, `.atlas` y PNG de Spine 4.1.
+- Revisa siempre el resultado con `sheet` o `render` y mira la imagen antes de dar algo por hecho.
+- En el navegador, la misma API está en `window.skel` (por ejemplo, desde las herramientas del navegador integrado). Con `?api` en la URL, el editor no lee ni escribe el autoguardado.
 
 ## 5. Problemas frecuentes
 

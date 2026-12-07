@@ -14,6 +14,20 @@ idle, walk, run, jump, fall, attack, hit, death.
 - **Exportar**: SpriteKit (`.atlas` en zip + `_anims.json`), atlas PNG+JSON genérico (Phaser), Spine 4.1.
 - Guardar/Abrir proyecto `.skel.json` (incluye las imágenes). Autoguardado en el navegador.
 
+## Sin ratón: CLI y comandos de Claude
+
+`tools/skel.mjs` controla el editor completo desde la terminal: crea el proyecto, arma huesos y cadenas, importa PNG, anima con keys, genera vistas previas en PNG y exporta. Abre el propio `editor.html` en Chrome o Edge sin ventana, así que usa la misma lógica que la interfaz. Solo necesita Node 18+ y un navegador Chromium; no hay que instalar paquetes.
+
+```bash
+node tools/skel.mjs heroe.skel.json new
+node tools/skel.mjs heroe.skel.json import ejemplo/partes/*.png
+node tools/skel.mjs heroe.skel.json sheet walk hoja.png
+node tools/skel.mjs heroe.skel.json export spritekit build --name heroe
+node tools/skel.mjs help        # todos los comandos
+```
+
+En Claude Code: `/skel <proyecto> <comando o petición en palabras>` y `/skel-personaje <carpeta de PNG>`. El skill `editor-esqueleto` explica todo a cualquier sesión.
+
 ## Documentación
 - [Guía para preparar las partes PNG](docs/guia-partes.md)
 - [Skill para Claude: usar el editor](skills/editor-esqueleto/SKILL.md)
