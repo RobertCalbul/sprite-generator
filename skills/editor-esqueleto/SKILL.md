@@ -45,7 +45,17 @@ Si hay que recortar márgenes: `im.crop(im.getbbox())`.
    - Shift + arrastrar la punta usa IK de 2 huesos.
    - Alt + arrastrar mueve el hueso.
    - Atajos: K crea un key, Supr lo borra, Ctrl+C/V copia y pega la pose, M pega la pose espejada (L↔R).
-6. **Exportar…**: SpriteKit (zip con `nombre.atlas/` y `nombre_anims.json`), atlas PNG + JSON, o Spine 4.1.
+6. **Accesorios** (armas, granadas, sombreros, mochilas, capas):
+   - Cada accesorio es un PNG en un hueso hijo: arma o granada en `armLowerL`, sombrero en `head`, mochila detrás del torso. No hace falta dibujar el personaje dos veces.
+   - El PNG con el mismo nombre que el hueso se engancha solo. *Parte › hueso* cambia el hueso de una capa sin moverla.
+   - 👁 en Montaje oculta la capa por defecto. 👁 en Animar crea un key de visibilidad en ese frame.
+   - *enganche* (panel del hueso, en Animar) cambia el padre desde ese frame, sin saltos. Así se suelta una granada: pasa de la mano a `root` y se anima su arco. Ejemplo: la animación `lanzar`.
+   - Variantes: en Exportar se eligen las capas incluidas.
+7. **Fluidez**:
+   - La curva *fluida* (spline) es la de por defecto.
+   - *Movimiento secundario* (en Montaje, por hueso) da inercia tipo muelle a capas, bufandas, pelo y correas. Usa cadenas de 2–3 huesos.
+   - Overlap: desfasar 1–2 frames los keys de las partes que siguen a otras.
+8. **Exportar…**: SpriteKit (zip con `nombre.atlas/` y `nombre_anims.json`), atlas PNG + JSON, o Spine 4.1.
 
 ## 3. Formato del proyecto `.skel.json`
 
@@ -54,22 +64,27 @@ Este es el formato que se edita cuando hay que crear o corregir animaciones sin 
 ```jsonc
 {
   "version": 1,
-  "bones": [ {"name":"root","parent":null,"x":0,"y":-84,"rot":0,"len":0}, ... ],
+  "bones": [ {"name":"root","parent":null,"x":0,"y":-84,"rot":0,"len":0}, ...,
+             {"name":"scarf1","parent":"torso",...,"dyn":{"stiff":0.35,"damp":0.3}} ],   // "dyn" = movimiento secundario
     // pose base local respecto al padre. Ejes: y hacia abajo, rot en grados, positivo = sentido horario.
     // El orden del array es siempre padre antes que hijo.
-  "slots": [ {"name":"torso","bone":"torso","part":"torso"}, ... ],  // orden de dibujo: de atrás hacia delante
+  "slots": [ {"name":"torso","bone":"torso","part":"torso"}, {"name":"grenade",...,"hidden":true}, ... ],  // orden de dibujo: de atrás hacia delante
   "parts": { "torso": {"w":30,"h":78,"px":15,"py":63,"ox":0,"oy":0,"rot":90,"scale":1,
               "mesh": {"bone2":"armLowerL","blend":7,"cols":16,"rows":2} } },  // "mesh" es opcional
   "images": { "torso": "data:image/png;base64,..." },
   "anims": { "walk": { "fps":12, "frames":16, "loop":true,
       "bones": { "legUpperL": [ {"t":0,"rot":-26,"x":0,"y":0,"sx":1,"sy":1,"ease":"smooth"} ] },
-      "draw":  [ {"t":5,"order":["armUpperR", "..."]} ] } }
+      "draw":  [ {"t":5,"order":["armUpperR", "..."]} ],
+      "vis":   [ {"t":0,"slot":"grenade","on":true}, {"t":17,"slot":"grenade","on":false} ],   // visibilidad por frame
+      "parents": [ {"t":6,"bone":"grenade","parent":"root"} ] } }                              // cambio de enganche
 }
 ```
 
 - Los keys son **desplazamientos sobre la pose base**: `rot` se suma, `x` e `y` se suman, `sx` y `sy` multiplican. Un hueso sin key queda en su pose base.
 - `t` es el número de frame. Si `loop` es true, el último key interpola de vuelta hacia el primero; no repitas el frame 0 al final.
-- `ease` puede ser `smooth`, `linear` o `step`.
+- `ease` puede ser `spline` (fluida, la de por defecto), `smooth` (frena en cada key), `linear` o `step`.
+- `vis` sobrescribe `hidden`: una capa oculta por defecto se muestra solo desde los frames que tengan un key con `on: true`.
+- Para crear un cambio de `parents` sin saltos, usa el selector *enganche* del editor (o `__skel` en headless). A mano tendrías que recalcular `x/y/rot` relativos al nuevo padre.
 - Convenciones del personaje, que mira a la derecha:
   - Muslo o brazo con `rot` negativo: se mueven hacia delante.
   - Rodilla con `rot` positivo: se dobla hacia atrás, que es lo natural.
@@ -102,3 +117,5 @@ Para revisar poses, pon `__skel.cur.anim` y `__skel.cur.frame`/`cur.t`, haz una 
 - **Una parte sale girada o desplazada**: el PNG no se dibujó en la pose base. Corregir `rot`, `ox`, `oy` y el pivote en el panel *Parte*, o redibujar la parte.
 - **Hueco en el codo o la rodilla**: los extremos de las partes no son redondeados o no se solapan. Usar *Unir (malla)* o redibujar con más solape.
 - **Arma sin y con ella**: es una capa más en un hueso hijo de la mano. No hace falta dibujar el personaje dos veces.
+- **La animación se ve robótica**: hay keys con `smooth` que frenan en cada key. Pásalos a `spline`, añade overlap y activa *Movimiento secundario* en los elementos sueltos.
+- **Spine**: la exportación hornea un key por frame, así que la inercia, las curvas y los enganches se ven igual que en el editor.

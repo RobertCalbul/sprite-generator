@@ -43,28 +43,61 @@ Opcionales: armas o accesorios (`espada.png`, `escudo.png`…), ver la sección 
 - **Aseprite**: *File › Export Sprite Sheet* con *Split Layers* + *Trim*, o un script de exportar capas.
 - **Krita**: *Herramientas › Scripts › Exportar capas*.
 
-## 5. Armas y accesorios
+## 5. Armas, accesorios y elementos móviles
 
-No hace falta dibujar el personaje dos veces (con y sin arma). El arma es **una capa más**:
+No hace falta dibujar el personaje dos veces (con y sin arma, con y sin sombrero). **Cada accesorio es un PNG más**, colgado de un hueso.
 
-1. Dibuja `espada.png` en vertical con la **empuñadura arriba** (es el punto que va en la mano).
-2. En el editor: **Montaje** → selecciona `armLowerL` → **+ Hijo** → nombre `espada`. Coloca el hueso en la mano.
-3. Importa `espada.png`: como se llama igual que el hueso, se engancha solo.
-4. Otras armas = otros PNG en ese mismo hueso. Las animaciones no cambian.
+### Dónde colgar cada cosa
 
-Si un PNG no coincide con ninguna capa ni hueso, se añade como capa nueva en el hueso seleccionado.
+| Accesorio | Hueso padre | Notas |
+|---|---|---|
+| Espada, pistola, escudo | `armLowerL` (mano) | Empuñadura en el extremo que va en la mano |
+| Granada u otro objeto lanzable | `armLowerL` | Usa *enganche* para soltarlo (ver abajo) |
+| Sombrero, casco, gafas | `head` | |
+| Mochila, carcaj | `torso` | Ponla **detrás** del torso en el orden de capas |
+| Cinturón, collar, joyas | `torso` | |
+| Capa, bufanda, pelo largo, correas | `torso` o `head`, como **cadena de 2–3 huesos** | Activa *Movimiento secundario* (abajo) |
 
-## 6. Montar el personaje en el editor
+Pasos:
+1. **Montaje** → selecciona el hueso padre → **+ Hijo** → nombre del accesorio (`espada`, `casco`, `mochila`…). Colócalo.
+2. Importa el PNG con **el mismo nombre que el hueso** y se engancha solo. Si el nombre no coincide, se cuelga del hueso seleccionado; puedes cambiarlo después en el panel *Parte › hueso* (la imagen no se mueve).
+3. Ajusta el orden Z en *Orden de capas* (la mochila detrás, la espada delante).
+
+### Mostrar u ocultar por animación (o por frame)
+
+- En **Montaje**, el 👁 de una capa la oculta **por defecto** (útil para la granada o un arma que solo aparece en algunas animaciones).
+- En **Animar**, el 👁 crea un **key de visibilidad en el frame actual**: la capa aparece o desaparece desde ese frame. Ejemplo: la granada visible del frame 0 al 16 de `lanzar` y oculta en el 17.
+- Los keys de visibilidad se ven en la fila *visibilidad* de la línea de tiempo.
+
+### Objetos que se sueltan (granada, arma que se lanza)
+
+- Selecciona el hueso del objeto en **Animar**, ve al frame en que se suelta y cambia **enganche** de `armLowerL` a `root`. El editor calcula la posición para que no salte.
+- Desde ahí anímalo con keys propios (arco, giro). El editor trae la animación de ejemplo `lanzar`.
+- Para volver a agarrarlo, cambia el enganche de nuevo a la mano en otro frame.
+
+### Variantes al exportar
+
+En **Exportar…** eliges qué capas incluir. Para tener `personaje_espada` y `personaje_sinarma`, exporta dos veces cambiando el nombre y desmarcando la capa.
+
+## 6. Animaciones fluidas
+
+- **Curva "fluida"** (por defecto): interpola con spline y no frena en cada key. Usa *suave* solo donde quieras una pausa marcada y *escalón* para cortes.
+- **Movimiento secundario (inercia)**: en Montaje, selecciona un hueso de capa, bufanda, pelo o correa y activa *Movimiento secundario*. Reacciona con retraso al movimiento del cuerpo, sin keys. *Rigidez* baja = más suelto; *amortiguación* baja = más rebote. Funciona mejor en cadenas de 2–3 huesos. El personaje de ejemplo trae una bufanda.
+- **Overlap**: desfasa 1–2 frames los keys de las partes que siguen a otras (antebrazo después del brazo, cabeza después del torso).
+- **Anticipación y squash & stretch**: antes de un salto o golpe, un frame de preparación en sentido contrario; usa *escX/escY* del root (ver `jump`).
+- Más frames por segundo o más frames por animación dan más suavidad al atlas exportado (a costa de tamaño).
+
+## 7. Montar el personaje en el editor
 
 1. Abre `editor.html` (Chrome o Safari).
 2. Arrastra todos los PNG a la ventana (o **Importar PNGs**). Cada archivo reemplaza la capa del mismo nombre.
 3. **Montaje** → *Mover huesos* con *Imágenes fijas* activo: arrastra cada hueso para que su círculo quede sobre la articulación; arrastra la punta para girarlo y ajustar el largo.
 4. *Mover imagen* para corregir la posición de una parte respecto a su hueso.
 5. Codos/rodillas que se vean mal → selecciona la capa del brazo o muslo → **Unir … (malla)** para que se doble con deformación suave.
-6. **Animar**: el catálogo (idle, walk, run, jump, fall, attack, hit, death) ya viene hecho; retoca poses.
+6. **Animar**: el catálogo (idle, walk, run, jump, fall, attack, hit, death, y `lanzar` como ejemplo de granada) ya viene hecho; retoca poses.
 7. **Guardar proyecto** (`.skel.json`, incluye las imágenes) y **Exportar…**.
 
-## 7. Exportar para el juego
+## 8. Exportar para el juego
 
 - **SpriteKit**: zip con la carpeta `personaje.atlas/` (un PNG por frame: `walk_000.png`…) y `personaje_anims.json` (fps, loop, frames y `anchorPoint` en los pies). Arrastra la carpeta `.atlas` a Xcode.
 - **Atlas PNG + JSON**: una sola imagen y un JSON tipo TexturePacker (Phaser, Godot, etc.).
@@ -80,7 +113,7 @@ sprite.run(.repeatForever(.animate(with: frames, timePerFrame: 1.0 / Double(anim
 
 ## Checklist rápida
 
-- [ ] 13 PNG con los nombres de la tabla (+ armas)
+- [ ] 13 PNG con los nombres de la tabla (+ armas y accesorios, cada uno en su PNG)
 - [ ] Pose base, de perfil mirando a la derecha
 - [ ] Fondo transparente, recorte ajustado
 - [ ] Extremos redondeados que pasan la articulación

@@ -98,7 +98,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
     <button id="bDelKey">Borrar key</button>
     <button id="bCopy">Copiar pose</button><button id="bPaste">Pegar</button><button id="bPasteM">Pegar espejada</button>
     <label style="color:var(--mute)">Curva</label>
-    <select id="ease"><option value="smooth">suave</option><option value="linear">lineal</option><option value="step">escalón</option></select>
+    <select id="ease"><option value="spline">fluida</option><option value="smooth">suave</option><option value="linear">lineal</option><option value="step">escalón</option></select>
     <label style="color:var(--mute)"><input type="checkbox" id="onion"> Papel cebolla</label>
     <label style="color:var(--mute)"><input type="checkbox" id="showBones" checked> Huesos</label>
     <label style="color:var(--mute)">Velocidad</label>
@@ -112,6 +112,8 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <h2>Exportar</h2>
   <div class="hint">Animaciones a incluir:</div>
   <div class="chk" id="exAnims"></div>
+  <div class="hint">Capas a incluir (para variantes: p. ej. sin sombrero o sin arma, cambia el nombre y exporta otra vez):</div>
+  <div class="chk" id="exLayers"></div>
   <div class="row"><label>Escala</label><select id="exScale"><option>0.5</option><option selected>1</option><option>2</option><option>3</option></select>
   <label><input type="checkbox" id="exPixel"> Pixel art (sin suavizado)</label></div>
   <div class="row"><label>Nombre</label><input type="text" id="exName" value="personaje" style="width:160px"></div>
@@ -164,6 +166,9 @@ function defaultProject(){
     {name:'legUpperL',parent:'root',x:0,y:0,rot:90,len:38},
     {name:'legLowerL',parent:'legUpperL',x:38,y:0,rot:0,len:38},
     {name:'footL',parent:'legLowerL',x:38,y:0,rot:-90,len:12},
+    {name:'scarf1',parent:'torso',x:44,y:0,rot:-128,len:16,dyn:{stiff:0.35,damp:0.3}},
+    {name:'scarf2',parent:'scarf1',x:16,y:0,rot:15,len:16,dyn:{stiff:0.3,damp:0.25}},
+    {name:'grenade',parent:'armLowerL',x:30,y:0,rot:0,len:8},
   ];
   const near='#f2c48d',far='#c99a67',st='#3b2a1d',shirt='#5aa9e6',shirtF='#4682b4',pant='#4a4e69',pantF='#363950';
   const P={},images={};
@@ -177,17 +182,20 @@ function defaultProject(){
     add('legLower'+s,capsule(38,8,f?pantF:pant,st));
     add('foot'+s,capsule(12,6,'#2b2b2b',st),-2,-1);
   }
-  const order=['armUpperR','armLowerR','legUpperR','legLowerR','footR','legUpperL','legLowerL','footL','torso','head','armUpperL','armLowerL'];
+  add('scarf1',capsule(16,5,'#d64545',st));add('scarf2',capsule(16,4.5,'#d64545',st));
+  add('grenade',capsule(2,6,'#5c8a3a',st,(g,p,r,l)=>{g.fillStyle='#333';g.fillRect(p+r-2,p-1,5,3)}),-2,0);
+  const order=['scarf2','scarf1','armUpperR','armLowerR','legUpperR','legLowerR','footR','legUpperL','legLowerL','footL','torso','head','armUpperL','armLowerL','grenade'];
   const boneOf={torso:'torso',head:'head'};
   const slots=order.map(n=>({name:n,bone:boneOf[n]||n,part:n}));
-  return{version:1,bones,slots,parts:P,images,anims:defaultAnims()};
+  slots.find(s=>s.name==='grenade').hidden=true; // accesorio oculto por defecto; visible solo donde una animación lo muestre
+  return{version:1,bones,slots,parts:P,images,anims:defaultAnims(),__demo:true};
 }
 
 // ---- Catálogo de animaciones (offsets sobre la pose de montaje, grados / px) ----
 function defaultAnims(){
   const A={};
   const mk=(fps,frames,loop,keys,draw)=>{const bones={};
-    for(const [t,pose] of keys)for(const b in pose){const v=pose[b];(bones[b]=bones[b]||[]).push({t,rot:v[0]||0,x:v[1]||0,y:v[2]||0,sx:v[3]??1,sy:v[4]??1,ease:'smooth'})}
+    for(const [t,pose] of keys)for(const b in pose){const v=pose[b];(bones[b]=bones[b]||[]).push({t,rot:v[0]||0,x:v[1]||0,y:v[2]||0,sx:v[3]??1,sy:v[4]??1,ease:'spline'})}
     return{fps,frames,loop,bones,draw:draw||[]}};
   A.idle=mk(12,24,true,[
     [0,{root:[0,0,0],torso:[0],head:[0],armUpperL:[4],armUpperR:[-4],armLowerL:[-6],armLowerR:[-8],legUpperL:[-3],legLowerL:[5],legUpperR:[3],legLowerR:[2]}],
@@ -228,9 +236,16 @@ function defaultAnims(){
     [14,{root:[-82,-20,70],torso:[-4],head:[-14],legUpperL:[-30],legLowerL:[40],legUpperR:[-14],legLowerR:[30],armUpperL:[-70],armLowerL:[-10],armUpperR:[-50],armLowerR:[-10]}],
     [16,{root:[-90,-22,72],torso:[0],head:[-6],legUpperL:[-20],legLowerL:[24],legUpperR:[-8],legLowerR:[20],armUpperL:[-80],armLowerL:[-4],armUpperR:[-60],armLowerR:[-6]}],
     [19,{root:[-90,-22,74],torso:[0],head:[-4],legUpperL:[-18],legLowerL:[20],legUpperR:[-6],legLowerR:[16],armUpperL:[-82],armLowerL:[0],armUpperR:[-62],armLowerR:[0]}]]);
+  A.lanzar=mk(14,18,false,[
+    [0,{torso:[0],armUpperL:[10],armLowerL:[-30],legUpperL:[-12],legLowerL:[8],legUpperR:[12],legLowerR:[6]}],
+    [4,{torso:[-14],head:[6],armUpperL:[70],armLowerL:[-80],legUpperL:[-16],legLowerL:[14],legUpperR:[16],legLowerR:[10],root:[0,-4,2]}],
+    [7,{torso:[18],head:[-8],armUpperL:[-150],armLowerL:[-10],legUpperL:[-28],legLowerL:[14],legUpperR:[24],legLowerR:[10],root:[0,6,3]}],
+    [12,{torso:[8],head:[-4],armUpperL:[-60],armLowerL:[-30],legUpperL:[-22],legLowerL:[10],legUpperR:[18],legLowerR:[8],root:[0,4,1]}],
+    [17,{torso:[0],head:[0],armUpperL:[10],armLowerL:[-30],legUpperL:[-12],legLowerL:[8],legUpperR:[12],legLowerR:[6],root:[0,0,0]}]]);
+  A.lanzar.vis=[{t:0,slot:'grenade',on:true},{t:17,slot:'grenade',on:false}];
   // ejemplo de z por pose: al golpear, el brazo trasero pasa delante del torso
   A.attack.draw=[];
-  for(const a of Object.values(A))for(const b in a.bones)for(const k of a.bones[b])if(a===A.death&&k.t>=9)k.ease='smooth';
+  
   return A;
 }
 
@@ -244,11 +259,11 @@ const undoS=[],redoS=[];
 
 function snapshot(){const{images,...rest}=P;return JSON.stringify(rest)}
 function pushUndo(){undoS.push(snapshot());if(undoS.length>150)undoS.shift();redoS.length=0;dirty()}
-function restore(s){const imgs=P.images;P=JSON.parse(s);P.images=imgs;fixCur();refreshAll()}
+function restore(s){editVer++;const imgs=P.images;P=JSON.parse(s);P.images=imgs;fixCur();refreshAll()}
 function undo(){if(!undoS.length)return;redoS.push(snapshot());restore(undoS.pop())}
 function redo(){if(!redoS.length)return;undoS.push(snapshot());restore(redoS.pop())}
 let saveT=null;
-function dirty(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('skel2d',JSON.stringify(P))}catch(e){console.warn('autosave',e)}},800)}
+function dirty(){editVer++;clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('skel2d',JSON.stringify(P))}catch(e){console.warn('autosave',e)}},800)}
 
 function loadImages(){
   const ps=[];
@@ -256,7 +271,15 @@ function loadImages(){
     const im=new Image();im._src=P.images[n];ps.push(new Promise(r=>{im.onload=r;im.onerror=r}));im.src=P.images[n];IMG[n]=im}
   return Promise.all(ps);
 }
-function setProject(p){P=p;P.anims=P.anims||{};for(const a of Object.values(P.anims))a.draw=a.draw||[];fixCur();return loadImages().then(refreshAll)}
+function setProject(p){P=p;P.anims=P.anims||{};for(const a of Object.values(P.anims))a.draw=a.draw||[];fixCur();
+  if(P.__demo){delete P.__demo;buildThrowDemo()}return loadImages().then(refreshAll)}
+// Demo: la granada sale de la mano en el frame 6 y vuela en arco enganchada a root.
+function buildThrowDemo(){const A=P.anims.lanzar;if(!A)return;const sv={anim:cur.anim,frame:cur.frame,mode:cur.mode};
+  cur.mode='anim';cur.anim='lanzar';cur.frame=6;switchParent('grenade','root');const k=A.bones.grenade.find(q=>q.t===6);
+  const arc=[[9,60,-50,180],[12,120,-40,400],[15,170,10,620],[17,195,70,760]];
+  for(const[t,dx,dy,r]of arc)A.bones.grenade.push({t,rot:k.rot+r,x:k.x+dx,y:k.y+dy,sx:1,sy:1,ease:'spline'});
+  k.ease='spline';A.bones.grenade.sort((a,b)=>a.t-b.t);undoS.length=0;
+  cur.anim=sv.anim;cur.frame=sv.frame;cur.t=sv.frame;cur.mode=sv.mode}
 function fixCur(){if(!P.anims[cur.anim])cur.anim=Object.keys(P.anims)[0]||null;if(!bone(cur.bone))cur.bone=P.bones[0]&&P.bones[0].name;const A=anim();if(A&&cur.frame>=A.frames)cur.frame=0;cur.t=cur.frame}
 const bone=n=>P.bones.find(b=>b.name===n);
 const anim=()=>P.anims[cur.anim];
@@ -265,15 +288,26 @@ const children=n=>P.bones.filter(b=>b.parent===n);
 // ================= Evaluación de poses =================
 function evalTrack(keys,t,frames,loop){
   if(!keys||!keys.length)return null;
-  const n=keys.length;let k0,k1,t0,t1;
-  if(t<keys[0].t){ if(loop&&n>1){k0=keys[n-1];k1=keys[0];t0=k0.t-frames;t1=k1.t}else return keys[0]}
-  else if(t>=keys[n-1].t){ if(loop&&n>1){k0=keys[n-1];k1=keys[0];t0=k0.t;t1=k1.t+frames}else return keys[n-1]}
-  else{let i=0;while(i<n-1&&keys[i+1].t<=t)i++;k0=keys[i];k1=keys[i+1];t0=k0.t;t1=k1.t}
-  if(n===1)return keys[0];
-  let a=t1>t0?(t-t0)/(t1-t0):0;
+  const n=keys.length;if(n===1)return keys[0];
+  let i0,i1,t0,t1;
+  if(t<keys[0].t){if(!loop)return keys[0];i0=n-1;i1=0;t0=keys[n-1].t-frames;t1=keys[0].t}
+  else if(t>=keys[n-1].t){if(!loop)return keys[n-1];i0=n-1;i1=0;t0=keys[n-1].t;t1=keys[0].t+frames}
+  else{let i=0;while(i<n-1&&keys[i+1].t<=t)i++;i0=i;i1=i+1;t0=keys[i].t;t1=keys[i+1].t}
+  const k0=keys[i0],k1=keys[i1];const dt=t1-t0;let a=dt>0?(t-t0)/dt:0;
+  const CH=['rot','x','y','sx','sy'],val=(k,c)=>k[c]??((c==='sx'||c==='sy')?1:0);const out={};
+  if(k0.ease==='spline'){
+    // Catmull-Rom (Hermite) entre keys: velocidad continua, sin "paradas" en cada key
+    const sh0=t0-k0.t,sh1=t1-k1.t;
+    let kp=null,tp=0,kn=null,tn=0;
+    if(i0>0){kp=keys[i0-1];tp=kp.t+sh0}else if(loop){kp=keys[n-1];tp=kp.t-frames+sh0}
+    if(i1<n-1){kn=keys[i1+1];tn=kn.t+sh1}else if(loop){kn=keys[0];tn=kn.t+frames+sh1}
+    const s1=a,s2=a*a,s3=s2*a,h00=2*s3-3*s2+1,h10=s3-2*s2+s1,h01=-2*s3+3*s2,h11=s3-s2;
+    for(const c of CH){const v0=val(k0,c),v1=val(k1,c);
+      const m0=kp&&t1>tp?(v1-val(kp,c))/(t1-tp):0, m1=kn&&tn>t0?(val(kn,c)-v0)/(tn-t0):0;
+      out[c]=h00*v0+h10*dt*m0+h01*v1+h11*dt*m1}
+    return out}
   if(k0.ease==='step')a=0;else if(k0.ease!=='linear')a=smooth(a);
-  const L=(p,q)=>p+(q-p)*a;
-  return{rot:L(k0.rot,k1.rot),x:L(k0.x,k1.x),y:L(k0.y,k1.y),sx:L(k0.sx??1,k1.sx??1),sy:L(k0.sy??1,k1.sy??1)};
+  for(const c of CH)out[c]=val(k0,c)+(val(k1,c)-val(k0,c))*a;return out;
 }
 const ZERO={rot:0,x:0,y:0,sx:1,sy:1};
 function offsetAt(A,bn,t){if(!A)return ZERO;return evalTrack(A.bones[bn],t,A.frames,A.loop)||ZERO}
@@ -285,9 +319,54 @@ function drawOrderAt(A,t){
   for(const s of P.slots)if(!o.includes(s.name))o.push(s.name);
   return o;
 }
+// Visibilidad: capa oculta global (s.hidden), keys de visibilidad por animación (A.vis=[{t,slot,on}]) o excluida al exportar.
+let exportExclude=null;
+function visKeyState(A,sn,t){let on=null;if(A&&A.vis)for(const k of A.vis)if(k.slot===sn&&k.t<=t+1e-6)on=k.on;return on}
+function isHidden(sn,A,t=cur.t){const s=P.slots.find(q=>q.name===sn);if(!s)return true;
+  if(exportExclude&&exportExclude.has(sn))return true;if(!A||cur.mode==='setup')return !!s.hidden;const on=visKeyState(A,sn,t);return on===null?!!s.hidden:!on}
+function visibleOrder(A,t){return drawOrderAt(A,t).filter(n=>!isHidden(n,A,t))}
+function toggleHidden(sn){pushUndo();const A=anim();
+  if(cur.mode==='setup'||!A){const s=P.slots.find(q=>q.name===sn);s.hidden=!s.hidden}
+  else{A.vis=A.vis||[];const f=cur.frame;const now=!isHidden(sn,A,f);A.vis=A.vis.filter(k=>!(k.slot===sn&&k.t===f));
+    const sl=P.slots.find(q=>q.name===sn);const before=f>0?(visKeyState(A,sn,f-1)??!sl.hidden):!sl.hidden;if(before!==!now||f===0)A.vis.push({t:f,slot:sn,on:!now});A.vis.sort((a,b)=>a.t-b.t)}
+  refreshAll()}
+// Cambiar el enganche de un hueso en este frame sin que salte (calcula la pose relativa al nuevo padre).
+function switchParent(bn,np){const A=anim();if(!A)return;pushUndo();const f=cur.frame;const b=bone(bn);
+  const Wb=computeWorld(A,f,true)[bn];if(f>0)setKeyVals(bn,{},f-1);
+  A.parents=(A.parents||[]).filter(p=>!(p.bone===bn&&p.t===f));A.parents.push({t:f,bone:bn,parent:np||null});A.parents.sort((a,b)=>a.t-b.t);
+  const W2=computeWorld(A,f,true);const PW=np?W2[np]:M.I;const L=M.mul(M.inv(PW),Wb);
+  const rot=Math.atan2(L[1],L[0])*R2D,sx=Math.hypot(L[0],L[1]),sy=(L[0]*L[3]-L[1]*L[2])/sx;
+  setKeyVals(bn,{rot:normAng(rot-b.rot,0),x:round1(L[4]-b.x),y:round1(L[5]-b.y),sx:+(sx/(b.sx??1)).toFixed(3),sy:+(sy/(b.sy??1)).toFixed(3),ease:'step'},f);
+  refreshAll()}
 function localOf(b,A,t){const o=(cur.mode==='setup'||!A)?ZERO:offsetAt(A,b.name,t);
   return M.trs(b.x+o.x,b.y+o.y,b.rot+o.rot,(b.sx??1)*o.sx,(b.sy??1)*o.sy)}
-function computeWorld(A,t){const W={};for(const b of P.bones){const l=localOf(b,A,t);W[b.name]=b.parent?M.mul(W[b.parent],l):l}return W}
+// Enganche: un hueso (arma, granada…) puede cambiar de padre durante la animación (A.parents = [{t,bone,parent}]).
+function parentMap(A,t){const m={};if(!A||!A.parents)return m;for(const p of A.parents)if(p.t<=t+1e-6)m[p.bone]=p.parent;return m}
+function effParent(bn,A,t){const b=bone(bn);if(!b)return null;if(cur.mode==='setup'||!A)return b.parent;const m=parentMap(A,t);return m[bn]!==undefined?m[bn]:b.parent}
+function computeWorld(A,t,noDyn){const W={};const anim_=cur.mode!=='setup'&&A;const pm=anim_?parentMap(A,t):{};const dyn=(anim_&&!noDyn)?dynAt(A,t):null;
+  const get=(b,depth=0)=>{if(W[b.name])return W[b.name];const par=pm[b.name]!==undefined?pm[b.name]:b.parent;let l=localOf(b,A,t);
+    if(dyn&&dyn[b.name])l=M.mul(l,M.trs(0,0,dyn[b.name]));const pb=par&&depth<64?bone(par):null;W[b.name]=pb?M.mul(get(pb,depth+1),l):l;return W[b.name]};
+  for(const b of P.bones)get(b);return W}
+// ---- Movimiento secundario (inercia tipo muelle): b.dyn={stiff,damp}. Se simula y se guarda por animación. ----
+let editVer=0;const dynCache=new WeakMap();const DSUB=4;
+function dynAt(A,t){const D=P.bones.filter(b=>b.dyn);if(!D.length)return null;
+  let c=dynCache.get(A);if(!c||c.ver!==editVer){c={ver:editVer,data:simDyn(A,D)};dynCache.set(A,c)}
+  const N=c.data.length;if(!N)return null;let i=Math.round(t*DSUB);i=A.loop?((i%N)+N)%N:clamp(i,0,N-1);return c.data[i]}
+function simDyn(A,D){const steps=A.loop?A.frames*DSUB:(A.frames-1)*DSUB+1;const cycles=A.loop?2:1;const dt=1/(A.fps*DSUB);
+  const st={},out=[];
+  for(let cy=0;cy<cycles;cy++)for(let i=0;i<steps;i++){const t=i/DSUB;const W=computeWorld(A,t,true);const rec={};
+    for(const b of D){const m=W[b.name];let target=Math.atan2(m[1],m[0]);
+      const pb=b.parent&&st[b.parent]&&bone(b.parent).dyn?st[b.parent]:null;if(pb)target+=pb.a-pb.target;
+      const o=[m[4],m[5]];let S=st[b.name];
+      if(!S){S=st[b.name]={a:target,v:0,p1:o,p2:o,target}}
+      const ax=(o[0]-2*S.p1[0]+S.p2[0])/(dt*dt),ay=(o[1]-2*S.p1[1]+S.p2[1])/(dt*dt);
+      while(target-S.a>Math.PI)target-=2*Math.PI;while(target-S.a<-Math.PI)target+=2*Math.PI;
+      const k=30+(b.dyn.stiff??0.5)*600,cdmp=2*Math.sqrt(k)*(0.15+0.85*(b.dyn.damp??0.5)),L=Math.max(b.len,10);
+      const acc=k*(target-S.a)-cdmp*S.v+(ax*Math.sin(S.a)-ay*Math.cos(S.a))/L*0.6;
+      S.v+=acc*dt;S.a+=S.v*dt;S.a=target+clamp(S.a-target,-1.4,1.4);S.target=target;S.p2=S.p1;S.p1=o;
+      rec[b.name]=(S.a-target)*R2D}
+    if(cy===cycles-1)out.push(rec)}
+  return out}
 function setupLocal(b){return M.trs(b.x,b.y,b.rot,b.sx??1,b.sy??1)}
 
 // ================= Partes y mallas =================
@@ -358,12 +437,12 @@ function draw(){
     const og=onionC.getContext('2d');
     for(const[d,col]of[[-2,'#ff5a7a'],[2,'#4fd08a']]){let tt=t+d;if(A.loop)tt=(tt%A.frames+A.frames)%A.frames;else tt=clamp(tt,0,A.frames-1);
       og.setTransform(1,0,0,1,0,0);og.clearRect(0,0,onionC.width,onionC.height);
-      renderPose(og,V,computeWorld(A,tt),drawOrderAt(A,tt));
+      renderPose(og,V,computeWorld(A,tt),visibleOrder(A,tt));
       og.globalCompositeOperation='source-atop';og.fillStyle=col;og.fillRect(0,0,onionC.width,onionC.height);og.globalCompositeOperation='source-over';
       g.setTransform(1,0,0,1,0,0);g.globalAlpha=0.28;g.drawImage(onionC,0,0);g.globalAlpha=1}
   }
   const W=computeWorld(A,t);
-  renderPose(g,V,W,drawOrderAt(A,t),{wire:cur.mode==='setup'});
+  renderPose(g,V,W,visibleOrder(A,t),{wire:cur.mode==='setup'});
   if(document.getElementById('showBones').checked)drawBones(V,W);
   document.getElementById('hud').textContent=(cur.mode==='setup'?'MONTAJE · pose base (ajusta aquí los huesos a tus imágenes)':'ANIMAR (para ajustar huesos a la imagen usa Montaje) · '+(cur.anim||'-')+' · frame '+Math.floor(t))+(cur.bone?' · hueso: '+cur.bone:'');
 }
@@ -385,7 +464,7 @@ function pickBone(p,W){let best=null,bd=9/view.z;
   for(const b of P.bones){const m=W[b.name],o=M.ap(m,0,0),tip=M.ap(m,b.len,0);
     let d=Math.min(segDist(p,o,tip),Math.hypot(p[0]-o[0],p[1]-o[1])-2/view.z);if(d<bd){bd=d;best=b}}
   return best}
-function pickSlot(p,W){const order=drawOrderAt(anim(),cur.t).slice().reverse();
+function pickSlot(p,W){const order=visibleOrder(anim(),cur.t).slice().reverse();
   for(const sn of order){const s=P.slots.find(q=>q.name===sn);if(!s||!s.part)continue;const pt=P.parts[s.part];if(!pt||pt.mesh)continue;
     const m=M.inv(M.mul(W[s.bone],partMat(pt)));const q=M.ap(m,p[0],p[1]);if(q[0]>=0&&q[1]>=0&&q[0]<=pt.w&&q[1]<=pt.h)return s}
   return null}
@@ -414,7 +493,7 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('pointermove',e=>{if(!drag)return;const p=worldPt(e);const A=anim();
   if(drag.type==='pan'){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
   if(drag.type==='part'){const q=M.ap(drag.inv,p[0],p[1]);drag.pt.ox=Math.round(drag.ox+q[0]-drag.start[0]);drag.pt.oy=Math.round(drag.oy+q[1]-drag.start[1]);refreshPanels(true);return}
-  const b=drag.b;const W=computeWorld(A,cur.t);const PW=b.parent?W[b.parent]:M.I;
+  const b=drag.b;const W=computeWorld(A,cur.t);const ep=effParent(b.name,A,cur.t);const PW=ep?W[ep]:M.I;
   if(drag.type==='smove'){const q=M.ap(M.inv(PW),p[0]-drag.grab[0],p[1]-drag.grab[1]);setupChange(b,()=>{b.x=Math.round(q[0]);b.y=Math.round(q[1])})}
   else if(drag.type==='srot'){const q=M.ap(M.inv(PW),p[0],p[1]);const ang=Math.atan2(q[1]-b.y,q[0]-b.x)*R2D;setupChange(b,()=>{b.rot=Math.round(ang);b.len=Math.max(1,Math.round(Math.hypot(q[0]-b.x,q[1]-b.y)))})}
   else if(drag.type==='rot'){const o=M.ap(W[b.name],0,0);const worldAng=Math.atan2(p[1]-o[1],p[0]-o[0])*R2D;const loc=worldAng-M.rot(PW);
@@ -429,13 +508,13 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
   const f=Math.exp(-e.deltaY*0.0015),nz=clamp(view.z*f,0.3,12);const k=nz/view.z;view.x=mx-(mx-view.x)*k;view.y=my-(my-view.y)*k;view.z=nz},{passive:false});
 let setupTool='bone';
 // Cambia la pose base de un hueso; si "Imágenes fijas" está activo, sus imágenes y huesos hijos se quedan en su sitio.
-function setupChange(b,fn){const L0=setupLocal(b);fn();if(!$('comp').checked)return;const Q=M.mul(M.inv(setupLocal(b)),L0);const qr=M.rot(Q);
+function setupChange(b,fn){editVer++;const L0=setupLocal(b);fn();if(!$('comp').checked)return;const Q=M.mul(M.inv(setupLocal(b)),L0);const qr=M.rot(Q);
   if(Math.abs(qr)<1e-6&&Math.abs(Q[4])<1e-6&&Math.abs(Q[5])<1e-6)return;
   for(const c of children(b.name)){const p=M.ap(Q,c.x,c.y);c.x=round1(p[0]);c.y=round1(p[1]);c.rot=round1(c.rot+qr)}
   for(const s of P.slots){if(s.bone!==b.name||!s.part)continue;const pt=P.parts[s.part];if(!pt)continue;const p=M.ap(Q,pt.ox,pt.oy);pt.ox=round1(p[0]);pt.oy=round1(p[1]);pt.rot=round1(pt.rot+qr)}}
 function normAng(a,ref){while(a-ref>180)a-=360;while(a-ref<-180)a+=360;return Math.round(a*10)/10}
 function solveIK(b,target,A,W){
-  const pa=bone(b.parent);const PW=pa.parent?W[pa.parent]:M.I;
+  const pa=bone(effParent(b.name,A,cur.t));if(!pa)return;const pep=effParent(pa.name,A,cur.t);const PW=pep?W[pep]:M.I;
   const Ao=M.ap(W[pa.name],0,0),Bo=M.ap(W[b.name],0,0),Bt=M.ap(W[b.name],b.len,0);
   const l1=Math.hypot(Bo[0]-Ao[0],Bo[1]-Ao[1]),l2=Math.hypot(Bt[0]-Bo[0],Bt[1]-Bo[1]);if(l1<1e-3||l2<1e-3)return;
   const cross=(Bo[0]-Ao[0])*(Bt[1]-Bo[1])-(Bo[1]-Ao[1])*(Bt[0]-Bo[0]);const sgn=cross>=0?1:-1;
@@ -450,7 +529,7 @@ function solveIK(b,target,A,W){
 }
 
 // ================= Keys =================
-function setKeyVals(bn,vals,frame=cur.frame){const A=anim();if(!A)return;
+function setKeyVals(bn,vals,frame=cur.frame){const A=anim();if(!A)return;editVer++;
   const ks=A.bones[bn]=A.bones[bn]||[];let k=ks.find(q=>q.t===frame);
   if(!k){const o=offsetAt(A,bn,frame);k={t:frame,rot:round1(o.rot),x:round1(o.x),y:round1(o.y),sx:o.sx,sy:o.sy,ease:document.getElementById('ease').value};ks.push(k);ks.sort((a,b)=>a.t-b.t)}
   Object.assign(k,vals);
@@ -461,7 +540,7 @@ function keySel(){if(!cur.bone)return;pushUndo();setKeyVals(cur.bone,{});refresh
 function delKey(){const A=anim();if(!A)return;pushUndo();
   const ks=A.bones[cur.bone];const hasSel=ks&&ks.some(k=>k.t===cur.frame);
   if(hasSel)A.bones[cur.bone]=ks.filter(k=>k.t!==cur.frame);
-  else{for(const b in A.bones)A.bones[b]=A.bones[b].filter(k=>k.t!==cur.frame);A.draw=A.draw.filter(d=>d.t!==cur.frame)}
+  else{for(const b in A.bones)A.bones[b]=A.bones[b].filter(k=>k.t!==cur.frame);A.draw=A.draw.filter(d=>d.t!==cur.frame);if(A.vis)A.vis=A.vis.filter(k=>k.t!==cur.frame);if(A.parents)A.parents=A.parents.filter(k=>k.t!==cur.frame)}
   refreshAll()}
 function copyPose(){const A=anim();if(!A)return;clip={};for(const b of P.bones)clip[b.name]={...offsetAt(A,b.name,cur.frame)};clip.__draw=drawOrderAt(A,cur.frame)}
 const mirrorName=n=>n.replace(/L$/,'\u0000').replace(/R$/,'L').replace('\u0000','R');
@@ -493,26 +572,35 @@ function refreshPanels(light){
   const bp=$('boneProps');bp.innerHTML='';const b=bone(cur.bone);
   if(b){if(cur.mode==='setup'){const tmp={x:b.x,y:b.y,rot:b.rot,len:b.len};const mk=(l,k)=>{const[a,i]=numRow(l,tmp,k);i.addEventListener('input',()=>setupChange(b,()=>{b[k]=tmp[k]}));return[a,i]};
       bp.append(el('h3',{textContent:'Montaje: '+b.name}),
-      el('div',{class:'row'},...mk('x','x'),...mk('y','y')),el('div',{class:'row'},...mk('rot','rot'),...mk('largo','len')))}
+      el('div',{class:'row'},...mk('x','x'),...mk('y','y')),el('div',{class:'row'},...mk('rot','rot'),...mk('largo','len')));
+      if(b.parent){const cb=el('input',{type:'checkbox',checked:!!b.dyn});cb.onchange=()=>{pushUndo();b.dyn=cb.checked?{stiff:0.4,damp:0.35}:undefined;refreshAll()};
+        bp.append(el('div',{class:'row',title:'El hueso reacciona con retraso al movimiento (capas, correas, pelo, colgantes)'},cb,el('span',{textContent:'Movimiento secundario (inercia)'})));
+        if(b.dyn)bp.append(el('div',{class:'row'},...numRow('rigidez',b.dyn,'stiff',0.05,()=>editVer++),...numRow('amortig.',b.dyn,'damp',0.05,()=>editVer++)))}}
     else if(anim()){const A=anim();let k=(A.bones[b.name]||[]).find(q=>q.t===cur.frame);const o=offsetAt(A,b.name,cur.frame);
       bp.append(el('h3',{textContent:'Frame '+cur.frame+': '+b.name+(k?' (key)':'')}));
       const tmp=k||{rot:round1(o.rot),x:round1(o.x),y:round1(o.y),sx:o.sx,sy:o.sy};
       const mk=(lab,key,st)=>{const[l,i]=numRow(lab,tmp,key,st);i.addEventListener('input',()=>{setKeyVals(b.name,{[key]:tmp[key]})});return[l,i]};
       bp.append(el('div',{class:'row'},...mk('rot',  'rot',1),...mk('x','x',1)),el('div',{class:'row'},...mk('y','y',1),...mk('escX','sx',0.02)),el('div',{class:'row'},...mk('escY','sy',0.02)));
-      if(k){const s=el('select',{},...['smooth','linear','step'].map(v=>el('option',{value:v,textContent:{smooth:'suave',linear:'lineal',step:'escalón'}[v],selected:k.ease===v})));
+      if(b.parent){const ep=effParent(b.name,A,cur.frame);const desc=new Set(P.bones.filter(x=>x.name===b.name||isDesc(x.name,b.name)).map(x=>x.name));
+        const ps=el('select',{},...P.bones.filter(x=>!desc.has(x.name)).map(x=>el('option',{value:x.name,textContent:x.name,selected:x.name===ep})));
+        ps.onchange=()=>switchParent(b.name,ps.value);
+        bp.append(el('div',{class:'row',title:'Desde este frame el hueso sigue a otro (p. ej. la granada pasa de la mano a root al lanzarla)'},el('label',{textContent:'enganche'}),ps))}
+      if(k){const s=el('select',{},...['spline','smooth','linear','step'].map(v=>el('option',{value:v,textContent:{spline:'fluida',smooth:'suave (para en key)',linear:'lineal',step:'escalón'}[v],selected:k.ease===v})));
         s.onchange=()=>{pushUndo();k.ease=s.value;dirty()};bp.append(el('div',{class:'row'},el('label',{textContent:'curva'}),s))}
     }}
   // slots
   if(!light){const sl=$('slotList');sl.innerHTML='';const order=drawOrderAt(anim(),cur.frame).slice().reverse();
-    for(const n of order){const s=P.slots.find(q=>q.name===n);if(!s)continue;
-      sl.append(el('div',{class:'it'+(n===cur.slot?' sel':''),onclick:()=>{cur.slot=n;cur.bone=s.bone;refreshAll()}},
-        el('span',{textContent:n+(s.part?'':' (vacío)')}),el('span',{class:'x'},el('button',{textContent:'▲',title:'Delante',onclick:ev=>{ev.stopPropagation();moveSlot(n,1)}}),el('button',{textContent:'▼',title:'Detrás',onclick:ev=>{ev.stopPropagation();moveSlot(n,-1)}}))))}
-    $('zHint').textContent=cur.mode==='setup'?'Orden base (arriba = delante).':'Cambiar aquí crea un key de orden Z en este frame (solo para esta pose).'}
+    for(const n of order){const s=P.slots.find(q=>q.name===n);if(!s)continue;const hid=isHidden(n,anim());
+      sl.append(el('div',{class:'it'+(n===cur.slot?' sel':''),style:hid?'opacity:.45':'',onclick:()=>{cur.slot=n;cur.bone=s.bone;refreshAll()}},
+        el('span',{textContent:n+(s.part?'':' (vacío)')}),el('span',{class:'x'},el('button',{textContent:hid?'◌':'👁',title:cur.mode==='setup'?'Mostrar/ocultar en todo el personaje':'Mostrar/ocultar solo en esta animación',onclick:ev=>{ev.stopPropagation();toggleHidden(n)}}),el('button',{textContent:'▲',title:'Delante',onclick:ev=>{ev.stopPropagation();moveSlot(n,1)}}),el('button',{textContent:'▼',title:'Detrás',onclick:ev=>{ev.stopPropagation();moveSlot(n,-1)}}))))}
+    $('zHint').textContent=cur.mode==='setup'?'Orden base (arriba = delante). 👁 oculta la capa en todo el personaje.':'▲▼ crea un key de orden Z en este frame. 👁 oculta la capa solo en esta animación.'}
   // parte
   const pp=$('partProps');if(!light){pp.innerHTML='';const s=P.slots.find(q=>q.name===cur.slot);
     if(!s){pp.append(el('div',{class:'hint',textContent:'Selecciona una capa.'}))}
     else{const p=P.parts[s.part];
-      pp.append(el('div',{class:'row'},el('b',{textContent:s.name}),el('span',{class:'hint',textContent:'hueso: '+s.bone})));
+      pp.append(el('div',{class:'row'},el('b',{textContent:s.name})));
+      const bsel=el('select',{},...P.bones.map(b=>el('option',{value:b.name,textContent:b.name,selected:b.name===s.bone})));bsel.onchange=()=>reparentSlot(s,bsel.value);
+      pp.append(el('div',{class:'row'},el('label',{textContent:'hueso'}),bsel));
       const rep=el('button',{textContent:'Reemplazar PNG',onclick:()=>{replaceTarget=s.name;$('fPng').click()}});
       pp.append(el('div',{class:'row'},rep));
       if(p){pp.append(el('div',{class:'row'},...numRow('ox',p,'ox'),...numRow('oy',p,'oy')),el('div',{class:'row'},...numRow('rot',p,'rot'),...numRow('escala',p,'scale',0.05)),
@@ -531,6 +619,10 @@ function refreshPanels(light){
   $('tBone').classList.toggle('on',setupTool==='bone');$('tImg').classList.toggle('on',setupTool==='img');$('mAnim').classList.toggle('on',cur.mode==='anim');
 }
 let replaceTarget=null;
+// Cambia el hueso de una capa manteniendo la imagen en su sitio (pose base).
+function reparentSlot(s,bn){const p=P.parts[s.part];pushUndo();
+  if(p&&!p.mesh){const W=computeWorldSetup();const Q=M.mul(M.inv(W[bn]),W[s.bone]);const o=M.ap(Q,p.ox,p.oy);p.ox=round1(o[0]);p.oy=round1(o[1]);p.rot=round1(p.rot+M.rot(Q))}
+  s.bone=bn;cur.bone=bn;refreshAll();dirty()}
 
 // ================= Fusión de partes en malla =================
 function fuse(sA,sB){pushUndo();
@@ -554,7 +646,7 @@ function unfuse(s){const p=P.parts[s.part];if(!p.fusedFrom)return;pushUndo();
 
 // ================= Timeline =================
 const tlc=$('tlc'),tg=tlc.getContext('2d');const TL={left:120,fw:18,rowH:15,top:20};
-function tlRows(){return[{name:'__all',label:'(todos)'},{name:'__draw',label:'orden Z'},...P.bones.map(b=>({name:b.name,label:b.name}))]}
+function tlRows(){return[{name:'__all',label:'(todos)'},{name:'__draw',label:'orden Z'},{name:'__vis',label:'visibilidad'},{name:'__par',label:'enganche'},...P.bones.map(b=>({name:b.name,label:b.name}))]}
 function refreshTimeline(){
   const A=anim();const wrap=$('tlwrap');const rows=tlRows();const dpr=devicePixelRatio||1;
   const frames=A?A.frames:0;TL.fw=Math.max(12,Math.min(26,(wrap.clientWidth-TL.left-20)/Math.max(frames,1)));
@@ -569,8 +661,8 @@ function refreshTimeline(){
     if(r.name===cur.bone){tg.fillStyle='#ffb54722';tg.fillRect(0,y,w,TL.rowH)}
     tg.fillStyle=r.name.startsWith('__')?'#5fd1ff':(r.name===cur.bone?'#ffb547':'#c8ccd6');tg.fillText(r.label,6,y+11);
     let ts=[];if(r.name==='__all'){const s=new Set();for(const b in A.bones)for(const k of A.bones[b])s.add(k.t);ts=[...s]}
-    else if(r.name==='__draw')ts=A.draw.map(d=>d.t);else ts=(A.bones[r.name]||[]).map(k=>k.t);
-    for(const t of ts){const cx=TL.left+t*TL.fw+TL.fw/2,cy=y+TL.rowH/2;tg.fillStyle=r.name==='__draw'?'#5fd1ff':'#ffcf5a';
+    else if(r.name==='__draw')ts=A.draw.map(d=>d.t);else if(r.name==='__vis')ts=(A.vis||[]).map(k=>k.t);else if(r.name==='__par')ts=(A.parents||[]).map(k=>k.t);else ts=(A.bones[r.name]||[]).map(k=>k.t);
+    for(const t of ts){const cx=TL.left+t*TL.fw+TL.fw/2,cy=y+TL.rowH/2;tg.fillStyle=r.name.startsWith('__')&&r.name!=='__all'?'#5fd1ff':'#ffcf5a';
       tg.beginPath();tg.moveTo(cx,cy-5);tg.lineTo(cx+5,cy);tg.lineTo(cx,cy+5);tg.lineTo(cx-5,cy);tg.closePath();tg.fill()}
   });
   const px=TL.left+cur.t*TL.fw+TL.fw/2;tg.strokeStyle='#ff6b6b';tg.lineWidth=2;tg.beginPath();tg.moveTo(px,0);tg.lineTo(px,h);tg.stroke();
@@ -583,7 +675,7 @@ tlc.addEventListener('pointerdown',e=>{const A=anim();if(!A)return;tlc.setPointe
   if(row&&x>TL.left){const bn=row.name;let hit=false;
     if(!bn.startsWith('__')){cur.bone=bn;const s=P.slots.find(q=>q.bone===bn);if(s)cur.slot=s.name;hit=(A.bones[bn]||[]).some(k=>k.t===f)}
     else if(bn==='__all'){for(const b in A.bones)if(A.bones[b].some(k=>k.t===f))hit=true}
-    else hit=A.draw.some(d=>d.t===f);
+    else if(bn==='__draw')hit=A.draw.some(d=>d.t===f);
     if(hit){pushUndo();tdrag={row:bn,from:f}}}
   else if(row&&!row.name.startsWith('__')){cur.bone=row.name}
   setFrame(f)});
@@ -647,7 +739,7 @@ function exportAnims(){return[...document.querySelectorAll('#exAnims input:check
 function renderFrames(names,scale,pixel){
   const savedMode=cur.mode;cur.mode='anim';
   const all=[];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
-  for(const n of names){const A=P.anims[n];for(let f=0;f<A.frames;f++){const W=computeWorld(A,f);const order=drawOrderAt(A,f);
+  for(const n of names){const A=P.anims[n];for(let f=0;f<A.frames;f++){const W=computeWorld(A,f);const order=visibleOrder(A,f);
     for(const q of partCorners(W,order)){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}
     all.push({n,f,W,order})}}
   cur.mode=savedMode;
@@ -709,8 +801,13 @@ async function exportSpine(){
   const names=exportAnims(),base=$('exName').value||'personaje';
   const bi=n=>P.bones.findIndex(b=>b.name===n);const r2=v=>Math.round(v*100)/100;
   const J={skeleton:{spine:'4.1.24',images:'./'},bones:[],slots:[],skins:[{name:'default',attachments:{}}],animations:{}};
-  for(const b of P.bones){const o={name:b.name};if(b.parent)o.parent=b.parent;if(b.len)o.length=b.len;if(b.x)o.x=r2(b.x);if(b.y)o.y=r2(-b.y);if(b.rot)o.rotation=r2(-b.rot);if((b.sx??1)!==1)o.scaleX=b.sx;if((b.sy??1)!==1)o.scaleY=b.sy;J.bones.push(o)}
-  for(const s of P.slots){const o={name:s.name,bone:s.bone};if(s.part)o.attachment=s.part;J.slots.push(o);
+  const switching=new Set();for(const n of names)for(const p of(P.anims[n].parents||[]))switching.add(p.bone);
+  const rootName=P.bones[0].name;const WS=computeWorldSetup();const spineSetup={};
+  const spineParent=b=>!b.parent?null:(switching.has(b.name)?rootName:b.parent);
+  for(const b of P.bones){const sp=spineParent(b);const L=sp?M.mul(M.inv(WS[sp]),WS[b.name]):WS[b.name];const sx=Math.hypot(L[0],L[1]);
+    spineSetup[b.name]={x:L[4],y:L[5],rot:Math.atan2(L[1],L[0])*R2D,sx,sy:(L[0]*L[3]-L[1]*L[2])/sx}}
+  for(const b0 of P.bones){const S=spineSetup[b0.name];const b={...b0,parent:spineParent(b0),x:S.x,y:S.y,rot:S.rot,sx:S.sx,sy:S.sy};const o={name:b.name};if(b.parent)o.parent=b.parent;if(b.len)o.length=b.len;if(b.x)o.x=r2(b.x);if(b.y)o.y=r2(-b.y);if(b.rot)o.rotation=r2(-b.rot);if((b.sx??1)!==1)o.scaleX=b.sx;if((b.sy??1)!==1)o.scaleY=b.sy;J.bones.push(o)}
+  for(const s of P.slots){if(exportExclude&&exportExclude.has(s.name))continue;const o={name:s.name,bone:s.bone};if(s.part&&!s.hidden)o.attachment=s.part;J.slots.push(o);
     if(!s.part)continue;const p=P.parts[s.part];let att;
     if(!p.mesh){const c=M.ap(partMat(p),p.w/2,p.h/2);att={x:r2(c[0]),y:r2(-c[1]),rotation:r2(-p.rot),width:p.w,height:p.h};if(p.scale!==1){att.scaleX=p.scale;att.scaleY=p.scale}}
     else{const md=meshData(s,p);const{cols,rows}=md;const id=(i,j)=>j*(cols+1)+i;
@@ -720,19 +817,24 @@ async function exportSpine(){
         const ws=[];if(v.wB<1)ws.push([bi(md.A),v.a,1-v.wB]);if(v.wB>0)ws.push([bi(md.B),v.b,v.wB]);verts.push(ws.length);for(const[bx,pt,w]of ws)verts.push(bx,r2(pt[0]),r2(-pt[1]),Math.round(w*1e4)/1e4)}
       att={type:'mesh',uvs,triangles:md.T.map(k=>remap[k]),vertices:verts,hull:hull.length,width:p.w,height:p.h}}
     J.skins[0].attachments[s.name]={[s.part]:att}}
+  const savedMode=cur.mode;cur.mode='anim';
   for(const n of names){const A=P.anims[n];const out={bones:{}};const fps=A.fps;
-    for(const bn in A.bones){const ks=A.bones[bn];if(!ks.length)continue;let times=ks.map(k=>k.t);if(A.loop){if(!times.includes(0))times.unshift(0);times.push(A.frames)}
-      const rot=[],tr=[],sc=[];let anyS=false;
-      for(const t of times){const kk=ks.find(k=>k.t===t);const v=kk&&t<A.frames?kk:evalTrack(ks,t%A.frames===0&&A.loop?0:t,A.frames,A.loop);const ease=kk?kk.ease:'linear';const time=r2(t/fps);
-        const nextT=times[times.indexOf(t)+1];const curve=(vals0,vals1)=>{if(ease==='step')return'stepped';if(ease!=='smooth'||nextT===undefined)return undefined;const dt=(nextT-t)/fps,c=[];for(let i=0;i<vals0.length;i++)c.push(r2(time+dt*0.42),r2(vals0[i]),r2(time+dt*0.58),r2(vals1[i]));return c};
-        const nv=nextT!==undefined?(ks.find(k=>k.t===nextT&&nextT<A.frames)||evalTrack(ks,nextT%A.frames===0&&A.loop?0:nextT,A.frames,A.loop)):null;
-        const R={time,value:r2(-v.rot)};const cr=nv&&curve([-v.rot],[-nv.rot]);if(cr)R.curve=cr;rot.push(R);
-        const T={time,x:r2(v.x),y:r2(-v.y)};const ct=nv&&curve([v.x,-v.y],[nv.x,-nv.y]);if(ct)T.curve=ct;tr.push(T);
-        const S={time,x:v.sx??1,y:v.sy??1};if(S.x!==1||S.y!==1)anyS=true;sc.push(S)}
-      out.bones[bn]={rotate:rot,translate:tr};if(anyS)out.bones[bn].scale=sc}
+    // Se hornea un key por frame: incluye curvas fluidas, inercia y enganches tal como se ven en el editor.
+    const last=A.loop?A.frames:A.frames-1;const tr={};
+    for(let f=0;f<=last;f++){const W=computeWorld(A,A.loop?f%A.frames:f);
+      for(const b of P.bones){const sp=spineParent(b);const L=sp?M.mul(M.inv(W[sp]),W[b.name]):W[b.name];const S=spineSetup[b.name];
+        let rot=Math.atan2(L[1],L[0])*R2D-S.rot;const T=tr[b.name]=tr[b.name]||{r:[],t:[],s:[],prev:0};rot=normAng(rot,T.prev);T.prev=rot;
+        const sx=Math.hypot(L[0],L[1]),sy=(L[0]*L[3]-L[1]*L[2])/sx;const time=r2(f/fps);
+        T.r.push({time,value:r2(-rot)});T.t.push({time,x:r2(L[4]-S.x),y:r2(-(L[5]-S.y))});T.s.push({time,x:+(sx/S.sx).toFixed(3),y:+(sy/S.sy).toFixed(3)})}}
+    for(const bn in tr){const T=tr[bn],o={};
+      if(T.r.some(k=>k.value!==0))o.rotate=T.r;if(T.t.some(k=>k.x!==0||k.y!==0))o.translate=T.t;if(T.s.some(k=>k.x!==1||k.y!==1))o.scale=T.s;
+      if(Object.keys(o).length)out.bones[bn]=o}
     if(A.draw.length){out.drawOrder=A.draw.map(d=>{const setup=P.slots.map(s=>s.name);const o=d.order.filter(x=>setup.includes(x));for(const s of setup)if(!o.includes(s))o.push(s);
       return{time:r2(d.t/fps),offsets:setup.map((s,i)=>({slot:s,offset:o.indexOf(s)-i})).filter(q=>q.offset!==0)}})}
+    if(A.vis&&A.vis.length){out.slots={};for(const k of A.vis){const sl=P.slots.find(q=>q.name===k.slot);if(!sl||!J.slots.some(q=>q.name===k.slot))continue;
+      (out.slots[k.slot]=out.slots[k.slot]||{attachment:[]}).attachment.push({time:r2(k.t/fps),name:k.on?sl.part:null})}}
     J.animations[n]=out}
+  cur.mode=savedMode;
   const{c,items}=packParts();
   let atlas=`${base}.png\nsize: ${c.width},${c.height}\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n`;
   for(const it of items)atlas+=`${it.n}\n  rotate: false\n  xy: ${it.x}, ${it.y}\n  size: ${it.w}, ${it.h}\n  orig: ${it.w}, ${it.h}\n  offset: 0, 0\n  index: -1\n`;
@@ -755,9 +857,10 @@ $('bNew').onclick=()=>{if(confirm('¿Empezar con el personaje de ejemplo? Se pie
 $('bOpen').onclick=()=>$('fProj').click();
 $('fProj').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f)};
 $('bSave').onclick=()=>download(($('exName').value||'personaje')+'.skel.json',JSON.stringify(P),'application/json');
-$('bExport').onclick=()=>{const c=$('exAnims');c.innerHTML='';for(const n in P.anims)c.append(el('label',{},el('input',{type:'checkbox',value:n,checked:true}),' '+n));$('exportModal').style.display='flex'};
+$('bExport').onclick=()=>{const c=$('exAnims');c.innerHTML='';for(const n in P.anims)c.append(el('label',{},el('input',{type:'checkbox',value:n,checked:true}),' '+n));const L=$('exLayers');L.innerHTML='';for(const s of P.slots)if(s.part)L.append(el('label',{},el('input',{type:'checkbox',value:s.name,checked:!s.hidden}),' '+s.name));$('exportModal').style.display='flex'};
 $('exClose').onclick=()=>$('exportModal').style.display='none';
-$('exAtlas').onclick=exportAtlas;$('exSK').onclick=exportSpriteKit;$('exSpine').onclick=exportSpine;
+const withLayers=fn=>async()=>{exportExclude=new Set([...document.querySelectorAll('#exLayers input')].filter(i=>!i.checked).map(i=>i.value));try{await fn()}finally{exportExclude=null}};
+$('exAtlas').onclick=withLayers(exportAtlas);$('exSK').onclick=withLayers(exportSpriteKit);$('exSpine').onclick=withLayers(exportSpine);
 $('bAddBone').onclick=()=>{const n=prompt('Nombre del hueso hijo de '+cur.bone);if(!n||bone(n))return;pushUndo();const i=P.bones.findIndex(b=>b.name===cur.bone);const par=bone(cur.bone);
   const nb={name:n,parent:cur.bone,x:par?par.len:0,y:0,rot:0,len:20};let j=i+1;while(j<P.bones.length&&isDesc(P.bones[j].name,cur.bone))j++;P.bones.splice(j,0,nb);cur.bone=n;cur.mode='setup';refreshAll()};
 function isDesc(n,anc){let b=bone(n);while(b&&b.parent){if(b.parent===anc)return true;b=bone(b.parent)}return false}
