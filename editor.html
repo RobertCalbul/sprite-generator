@@ -52,12 +52,13 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <button id="bScale" style="display:none" title="Multiplica el tamaño de todos los huesos y movimientos (para ajustarlo a tus dibujos)">Escalar esqueleto…</button>
   <button id="bUndo" title="Ctrl+Z">↶</button><button id="bRedo" title="Ctrl+Shift+Z">↷</button>
   <span class="sp"></span>
-  <button id="bImport">Importar PNGs</button>
+  <button id="bImport">Importar PNGs</button><button id="bSvg" title="Un SVG con todo el personaje: cada grupo o capa con nombre de capa o hueso (armUpperL…) pasa a ser una parte, en su posición">Importar SVG</button>
   <button id="bEmpty" title="Borra todo y deja solo el hueso root: sin capas, imágenes ni animaciones">Vacío</button><button id="bNew" title="Carga el personaje de ejemplo con sus animaciones">Ejemplo</button>
   <button id="bOpen">Abrir</button>
   <button id="bSave">Guardar proyecto</button>
   <button id="bExport" style="border-color:var(--acc)">Exportar…</button>
   <input type="file" id="fPng" accept="image/png,image/*" multiple hidden>
+  <input type="file" id="fSvg" accept=".svg,image/svg+xml" hidden>
   <input type="file" id="fProj" accept=".json,application/json" hidden>
 </header>
 
@@ -125,6 +126,17 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padd
   <div class="row"><button id="exSpine">Spine 4.1 (json + atlas + png)</button></div>
   <div class="hint">El atlas se genera desde las poses: si cambias un frame, solo vuelves a exportar.</div>
   <div class="row" style="justify-content:flex-end"><button id="exClose">Cerrar</button></div>
+</div></div>
+<div class="modal" id="svgModal"><div>
+  <h2 id="svgTitle">Importar SVG por partes</h2>
+  <div class="hint">Cada grupo o capa cuyo id o nombre coincide con una capa o hueso la reemplaza; los demás grupos con nombre crean capas nuevas en el hueso más cercano. Todo conserva su posición del SVG.</div>
+  <div class="list" id="svgList" style="max-height:180px;overflow:auto;margin:6px 0;font-size:11px"></div>
+  <div class="row"><label title="Alto que tendrá el personaje en el editor. Por defecto, el del personaje actual">Alto en el editor (px)</label><input type="number" id="svgHeight" min="10" style="width:70px"></div>
+  <div class="row"><label title="Píxeles de imagen por píxel del editor. 2× queda nítido al exportar a escala 2">Resolución</label><select id="svgRes"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></div>
+  <div class="row" id="svgPivWrap"><label><input type="checkbox" id="svgPiv" checked> Colocar las articulaciones en los marcadores pivot-… / punta-…</label></div>
+  <div class="row"><label><input type="checkbox" id="svgOrder" checked> Usar el orden del SVG como orden de capas (Z)</label></div>
+  <div class="row" id="svgOnlyWrap"><label><input type="checkbox" id="svgOnly"> Solo las partes que coinciden con una capa o hueso</label></div>
+  <div class="row" style="justify-content:flex-end"><button id="svgCancel">Cancelar</button><button id="svgGo" style="border-color:var(--acc)">Importar</button></div>
 </div></div>
 
 <script>
@@ -746,8 +758,137 @@ $('fPng').addEventListener('change',async e=>{const files=[...e.target.files];e.
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer.files];
   if(fs.length===1&&/\.json$/i.test(fs[0].name)){openProject(fs[0]);return}
+  if(fs.length===1&&/\.svg$/i.test(fs[0].name)){openSvgImport(fs[0]);return}
   const dt=new DataTransfer();fs.filter(f=>f.type.startsWith('image/')).forEach(f=>dt.items.add(f));$('fPng').files=dt.files;$('fPng').dispatchEvent(new Event('change'))});
 function toast(t){const d=el('div',{textContent:t});Object.assign(d.style,{position:'fixed',right:'12px',bottom:'240px',background:'#272b35',border:'1px solid #ffb547',padding:'8px 12px',borderRadius:'8px',whiteSpace:'pre',zIndex:20,maxWidth:'420px',overflow:'hidden'});document.body.append(d);setTimeout(()=>d.remove(),3500)}
+
+// ================= Importar SVG por partes =================
+// Un SVG con el personaje completo: cada grupo o capa (id o etiqueta de Inkscape = nombre de capa o hueso) pasa a ser una parte,
+// rasterizada y colocada donde está en el SVG. Marcadores opcionales pivot-<hueso> / punta-<hueso> colocan las articulaciones.
+const SVG_NS='http://www.w3.org/2000/svg',INK_NS='http://www.inkscape.org/namespaces/inkscape';
+const SVG_SKIP=new Set(['defs','metadata','style','title','desc','script','namedview','linearGradient','radialGradient','pattern','clipPath','mask','filter','symbol','marker','font','font-face','switch']);
+const normName=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const svgDecode=s=>String(s||'').replace(/_x([0-9A-F]{2})_/gi,(_,h)=>String.fromCharCode(parseInt(h,16))).trim(); // nombres de Illustrator
+function svgName(e){return svgDecode(e.getAttributeNS(INK_NS,'label')||e.getAttribute('inkscape:label')||e.getAttribute('data-name')||e.getAttribute('id')||'')}
+const svgAutoId=n=>/^(path|g|rect|circle|ellipse|line|polyline|polygon|text|tspan|use|image|layer|capa|svg|group|grupo|vector|shape|forma|frame|mask|clip)[-_ ]?[\d_]*$/i.test(n)||/^[-_\d]/.test(n);
+function svgHidden(e){const st=(e.getAttribute('style')||'').replace(/\s/g,'');return e.getAttribute('display')==='none'||e.getAttribute('visibility')==='hidden'||/display:none|visibility:hidden/.test(st)}
+function svgMatchName(nm){const k=normName(nm);if(!k)return null;
+  const sl=P.slots.find(s=>normName(s.name)===k);if(sl)return{slot:sl.name,bone:sl.bone};
+  const b=P.bones.find(b=>normName(b.name)===k);return b?{bone:b.name}:null}
+function svgMark(nm){let m=/^(pivot|pivote|joint|articulacion|articulación|tip|punta)[-_ :.](.+)$/i.exec(nm),kind,bn;
+  if(m){kind=m[1];bn=m[2]}else if((m=/^(.+)[-_ :.](pivot|pivote|joint|tip|punta)$/i.exec(nm))){kind=m[2];bn=m[1]}else return null;
+  const b=P.bones.find(q=>normName(q.name)===normName(bn));return b?{kind:/^(tip|punta)$/i.test(kind)?'tip':'pivot',bone:b.name,label:nm}:null}
+const svgMarkLike=nm=>/^(pivot|pivote|joint|articulaci[oó]n|tip|punta)[-_ :.]|[-_ :.](pivot|pivote|joint|tip|punta)$/i.test(nm);
+const svgMarkLayer=nm=>/^(pivots?|pivotes|joints?|articulaciones|marcadores|markers)$/i.test(nm);
+function svgClean(n){return n.replace(/[^\p{L}\p{N}_-]+/gu,'_').replace(/^_+|_+$/g,'')||'parte'}
+// Busca las partes, los marcadores y lo que se ignora.
+function svgScan(text){
+  const doc=new DOMParser().parseFromString(text,'image/svg+xml');const root=doc.documentElement;
+  if(!root||root.localName!=='svg'||doc.getElementsByTagName('parsererror').length)throw new Error('No es un SVG válido');
+  const kids=n=>[...n.children].filter(c=>c.namespaceURI===SVG_NS&&!SVG_SKIP.has(c.localName)&&!svgHidden(c));
+  const isGroup=c=>c.localName==='g'||c.localName==='a';
+  const hasMatch=n=>kids(n).some(c=>{const nm=svgName(c);return svgMark(nm)||svgMatchName(nm)||isGroup(c)&&hasMatch(c)});
+  let parts=[],marks=[],ignored=[];
+  (function walk(n){for(const c of kids(n)){const nm=svgName(c),mk=svgMark(nm);if(mk){marks.push({el:c,...mk});continue}
+    if(svgMarkLike(nm)){ignored.push(c);continue}if(svgMarkLayer(nm)){walk(c);continue} // marcador de un hueso que no existe / capa de marcadores
+    const m=svgMatchName(nm);if(m){parts.push({el:c,label:nm,name:m.slot||nm,match:m});continue}
+    if(isGroup(c)&&hasMatch(c)){walk(c);continue}
+    if(nm&&!svgAutoId(nm))parts.push({el:c,label:nm,name:svgClean(nm),match:null});else ignored.push(c)}})(root);
+  if(!parts.length){ // nada se llama como una capa: cada grupo o capa de primer nivel es una parte
+    const real=n=>kids(n).filter(c=>{const nm=svgName(c);return!svgMarkLike(nm)&&!svgMarkLayer(nm)});
+    let top=root;for(;;){const k=real(top);if(k.length===1&&isGroup(k[0])&&kids(k[0]).length>1)top=k[0];else break}
+    ignored=[];real(top).forEach((c,i)=>{const nm=svgName(c);parts.push({el:c,label:nm||'#'+(i+1),name:svgClean(nm&&!svgAutoId(nm)?nm:'parte'+(i+1)),match:null})})}
+  const used=new Set();for(const p of parts){let n=p.name,i=2;while(used.has(n))n=p.name+i++;if(n!==p.name){p.name=n;p.match=null}used.add(n)} // repetidos → capa nueva
+  parts.forEach((p,i)=>p.el.setAttribute('data-skp',i));marks.forEach((m,i)=>m.el.setAttribute('data-skm',i));
+  // zona del documento en unidades del SVG
+  const vb=(root.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number);
+  let V=vb.length===4&&vb.every(isFinite)&&vb[2]>0&&vb[3]>0?{x:vb[0],y:vb[1],w:vb[2],h:vb[3]}:null;
+  if(!V){const w=parseFloat(root.getAttribute('width')),h=parseFloat(root.getAttribute('height'));V={x:0,y:0,w:w>0?w:1000,h:h>0?h:1000}}
+  return{root,parts,marks,ignored,V}}
+// Copia del SVG donde solo se ve el elemento sel.
+function svgIsolate(root,sel){const c=root.cloneNode(true);const t=c.querySelector(sel);const hide=e=>e.setAttribute('style',(e.getAttribute('style')||'')+';display:none');
+  for(let n=t;n&&n!==c;n=n.parentElement)for(const s of n.parentElement.children)if(s!==n&&!SVG_SKIP.has(s.localName))hide(s);
+  for(const m of t.querySelectorAll('[data-skm],[data-skp]'))hide(m);
+  c.removeAttribute('transform');return c}
+async function svgRaster(svg,r,sc){const W=Math.max(1,Math.ceil(r.w*sc)),H=Math.max(1,Math.ceil(r.h*sc));
+  svg.setAttribute('viewBox',`${r.x} ${r.y} ${r.w} ${r.h}`);svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('preserveAspectRatio','none');
+  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  const im=new Image();await new Promise((ok,ko)=>{im.onload=ok;im.onerror=()=>ko(new Error('El navegador no pudo dibujar el SVG'));im.src=url});
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.getContext('2d').drawImage(im,0,0,W,H);return cv}
+function alphaBox(cv){const{width:W,height:H}=cv;const d=cv.getContext('2d').getImageData(0,0,W,H).data;let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>2){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  return x1<0?null:{x0,y0,x1:x1+1,y1:y1+1}}
+// Caja visible (trazos y filtros incluidos) en unidades del SVG, con una pasada rápida a baja resolución.
+async function svgMeasure(svg,V){const R={x:V.x-V.w*0.25,y:V.y-V.h*0.25,w:V.w*1.5,h:V.h*1.5};const sc=1024/Math.max(R.w,R.h);
+  const b=alphaBox(await svgRaster(svg,R,sc));if(!b)return null;const m=2/sc;
+  return{x:R.x+b.x0/sc-m,y:R.y+b.y0/sc-m,w:(b.x1-b.x0)/sc+2*m,h:(b.y1-b.y0)/sc+2*m}}
+// Dibuja la caja r a sc px por unidad y recorta lo transparente.
+async function svgCrop(svg,r,sc){const cv=await svgRaster(svg,r,sc);const b=alphaBox(cv);if(!b)return null;
+  const o=document.createElement('canvas');o.width=b.x1-b.x0;o.height=b.y1-b.y0;o.getContext('2d').drawImage(cv,-b.x0,-b.y0);
+  return{url:o.toDataURL('image/png'),w:o.width,h:o.height,x:r.x+b.x0/sc,y:r.y+b.y0/sc,sc}}
+// Caja del personaje actual en la pose base (imágenes; si no hay, huesos).
+function skelBox(){const W=computeWorldSetup();let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
+  for(const s of P.slots){const p=P.parts[s.part];if(!p||p.mesh||s.hidden||!W[s.bone])continue;const m=M.mul(W[s.bone],partMat(p));for(const[x,y]of[[0,0],[p.w,0],[0,p.h],[p.w,p.h]])add(...M.ap(m,x,y))}
+  if(!(y1-y0>10))for(const b of P.bones){const m=W[b.name];add(m[4],m[5]);add(...M.ap(m,b.len,0))}
+  return y1-y0>10?{cx:(x0+x1)/2,bottom:y1,h:y1-y0}:{cx:0,bottom:0,h:160}}
+// Coloca huesos en los marcadores: origen en pivot-<hueso>; apunta a punta-<hueso> o al pivote de su primer hijo marcado.
+function fitBonesToMarks(piv,tip){const Wn={};
+  for(const b of P.bones){const pw=b.parent&&Wn[b.parent]?Wn[b.parent]:M.I;const pang=M.rot(pw);
+    const o=piv[b.name]||M.ap(pw,b.x,b.y);let ang=pang+b.rot,len=b.len;
+    const ch=children(b.name).find(c=>piv[c.name]);const t=tip[b.name]||(ch&&piv[ch.name]);
+    if(t&&b.parent){const dx=t[0]-o[0],dy=t[1]-o[1],d=Math.hypot(dx,dy);if(d>0.5){ang=Math.atan2(dy,dx)*R2D;len=d}}
+    const l=M.ap(M.inv(pw),o[0],o[1]);b.x=round1(l[0]);b.y=round1(l[1]);b.rot=normAng(ang-pang,b.rot);b.len=round1(len);Wn[b.name]=M.mul(pw,setupLocal(b))}}
+function nearestBone(x,y){const W=computeWorldSetup();let best=P.bones[0].name,bd=1/0;
+  for(const b of P.bones){const m=W[b.name],a=[m[4],m[5]],e=M.ap(m,b.len,0),vx=e[0]-a[0],vy=e[1]-a[1],L=vx*vx+vy*vy;const t=L?clamp(((x-a[0])*vx+(y-a[1])*vy)/L,0,1):0;
+    const d=Math.hypot(a[0]+vx*t-x,a[1]+vy*t-y);if(d<bd){bd=d;best=b.name}}return best}
+// o: height (alto en el editor), res (px de imagen por px del editor), pivots, order, onlyMatched, bone (para capas nuevas)
+async function importSvg(text,o={}){
+  const S=typeof text==='string'?svgScan(text):text;const res=clamp(+o.res||2,0.25,8);
+  let parts=S.parts.filter(p=>p.match||!o.onlyMatched);if(!parts.length)throw new Error('El SVG no tiene partes para importar');
+  for(const p of parts)p.box=await svgMeasure(svgIsolate(S.root,`[data-skp="${p.el.getAttribute('data-skp')}"]`),S.V);
+  const empty=parts.filter(p=>!p.box);parts=parts.filter(p=>p.box);if(!parts.length)throw new Error('Las partes del SVG están vacías');
+  const U={x0:Math.min(...parts.map(p=>p.box.x)),x1:Math.max(...parts.map(p=>p.box.x+p.box.w)),y0:Math.min(...parts.map(p=>p.box.y)),y1:Math.max(...parts.map(p=>p.box.y+p.box.h))};
+  const SB=skelBox();const k=(+o.height>0?+o.height:SB.h)/Math.max(1e-6,U.y1-U.y0);
+  const toW=(x,y)=>[round1((x-(U.x0+U.x1)/2)*k+SB.cx),round1((y-U.y1)*k+SB.bottom)];
+  const msgs=[];
+  if(o.pivots!==false&&S.marks.length){const piv={},tip={};
+    for(const m of S.marks){const b=await svgMeasure(svgIsolate(S.root,`[data-skm="${m.el.getAttribute('data-skm')}"]`),S.V);if(b)(m.kind==='tip'?tip:piv)[m.bone]=toW(b.x+b.w/2,b.y+b.h/2)}
+    fitBonesToMarks(piv,tip);msgs.push(`Articulaciones colocadas: ${Object.keys(piv).length} pivotes, ${Object.keys(tip).length} puntas`)}
+  const placed=[];
+  for(const p of parts){let sc=k*res;const big=Math.max(p.box.w,p.box.h)*sc;if(big>4096)sc*=4096/big;
+    const c=await svgCrop(svgIsolate(S.root,`[data-skp="${p.el.getAttribute('data-skp')}"]`),p.box,sc);if(!c){empty.push(p);continue}
+    const[wx,wy]=toW(c.x,c.y),s=k/c.sc,Wimg=[s,0,0,s,wx,wy];
+    let slot=P.slots.find(q=>q.name===(p.match&&p.match.slot||p.name));let msg;
+    if(!slot){const bn=o.bone&&bone(o.bone)?o.bone:p.match?p.match.bone:nearestBone(wx+c.w*s/2,wy+c.h*s/2);slot={name:p.name,bone:bn,part:null};P.slots.push(slot);msg=`${p.label} → nueva capa ${p.name} en hueso ${bn}`}
+    else msg=`${p.label} → ${slot.name}`;
+    const Wb=computeWorldSetup()[slot.bone]||M.I;const L=M.mul(M.inv(Wb),Wimg);const pv=M.ap(M.inv(Wimg),Wb[4],Wb[5]);
+    const pname=slot.part&&!P.parts[slot.part]?.mesh?slot.part:slot.name;
+    P.parts[pname]={w:c.w,h:c.h,px:round1(pv[0]),py:round1(pv[1]),ox:0,oy:0,rot:round1(M.rot(L)),scale:+Math.hypot(L[0],L[1]).toFixed(5)};P.images[pname]=c.url;slot.part=pname;
+    placed.push(slot);msgs.push(msg)}
+  if(o.order!==false&&placed.length>1){const idx=placed.map(s=>P.slots.indexOf(s)).sort((a,b)=>a-b);idx.forEach((i,j)=>P.slots[i]=placed[j])} // orden Z del SVG
+  if(empty.length)msgs.push('Vacías (sin dibujo visible): '+empty.map(p=>p.label).join(', '));
+  if(S.ignored.length)msgs.push(`Ignorados ${S.ignored.length} elementos sin nombre (ponles id o etiqueta para importarlos)`);
+  return msgs}
+let svgPending=null;
+async function openSvgImport(f){let S;try{S=svgScan(await f.text())}catch(err){alert('No se pudo leer el SVG: '+err.message);return}
+  svgPending=S;const L=$('svgList');L.innerHTML='';
+  const line=t=>L.append(el('div',{textContent:t}));
+  for(const p of S.parts)line(p.match?`✓ ${p.label} → ${p.match.slot?'capa '+p.match.slot:'hueso '+p.match.bone}`:`+ ${p.label} → capa nueva ${p.name}`);
+  for(const m of S.marks)line(`◎ ${m.label} → ${m.kind==='tip'?'punta':'articulación'} de ${m.bone}`);
+  if(S.ignored.length)line(`· ${S.ignored.length} elementos sin nombre se ignoran`);
+  if(!S.parts.length)line('No se encontraron partes.');
+  $('svgHeight').value=Math.round(skelBox().h);$('svgPivWrap').style.display=S.marks.length?'':'none';$('svgOnly').checked=false;
+  $('svgOnlyWrap').style.display=S.parts.some(p=>p.match)&&S.parts.some(p=>!p.match)?'':'none';
+  $('svgTitle').textContent='Importar SVG por partes: '+f.name;$('svgModal').style.display='flex'}
+$('bSvg').onclick=()=>$('fSvg').click();
+$('fSvg').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openSvgImport(f)};
+$('svgCancel').onclick=()=>{svgPending=null;$('svgModal').style.display='none'};
+$('svgGo').onclick=async()=>{const S=svgPending;if(!S)return;$('svgGo').disabled=true;$('svgGo').textContent='Importando…';
+  const snap=snapshot(),imgs={...P.images};
+  try{pushUndo();const msgs=await importSvg(S,{height:+$('svgHeight').value,res:+$('svgRes').value,pivots:$('svgPiv').checked,order:$('svgOrder').checked,onlyMatched:$('svgOnly').checked});
+    cur.mode='setup';await loadImages();refreshAll();dirty();$('svgModal').style.display='none';svgPending=null;toast(msgs.join('\n'))}
+  catch(err){P=JSON.parse(snap);P.images=imgs;undoS.pop();refreshAll();alert('No se pudo importar: '+err.message)}
+  finally{$('svgGo').disabled=false;$('svgGo').textContent='Importar'}};
 
 // ================= Proyecto =================
 let dlSink=null; // la API de la CLI recoge aquí los archivos en vez de descargarlos
@@ -1010,6 +1151,8 @@ const skel=(()=>{
       for(const A of Object.values(P.anims))for(const bn in A.bones)for(const k of A.bones[bn]){k.x*=v;k.y*=v}editVer++;return api.summary()},
     // --- capas e imágenes ---
     async importPng(name,dataUrl,o={}){pushUndo();const m=await importPng(name,dataUrl,o);await loadImages();editVer++;return m},
+    // SVG con el personaje completo; o: {height,res,pivots,order,onlyMatched,bone}. Devuelve el informe.
+    async importSvg(text,o={}){pushUndo();const m=await importSvg(text,o);await loadImages();editVer++;return m},
     setPart(slot,o={}){const sl=nsl(slot);const p=P.parts[sl.part];need(p,'La capa '+slot+' no tiene imagen');pushUndo();
       if(o.bone!==undefined&&o.bone!==sl.bone){nb(o.bone);reparentSlot(sl,o.bone)}
       for(const k of['ox','oy','rot','scale','px','py'])if(o[k]!==undefined)p[k]=o[k];if(o.blend!==undefined&&p.mesh)p.mesh.blend=o.blend;editVer++;return{slot:sl,part:p}},

@@ -31,6 +31,9 @@ Huesos (pose base)
   scale <factor>                        escala todo el esqueleto y los movimientos
 Capas e imágenes
   import <png>... [--bone B] [--slot S] cada PNG va a la capa con su nombre (o a S); si no existe, la crea en el hueso del mismo nombre o en B
+  import <personaje.svg> [--height H] [--res 2] [--no-pivots] [--no-order] [--only-matched] [--bone B]
+                                        SVG completo: cada grupo/capa con nombre de capa o hueso es una parte, en su posición;
+                                        marcadores pivot-<hueso> / punta-<hueso> colocan las articulaciones
   part <capa> [--ox --oy --rot --scale --px --py] [--bone B] [--blend N]
   slot <capa> [--bone B] [--hide|--show] [--rename N] | slot del <capa>
   order <c1,c2,...>                     orden base de dibujo, de atrás hacia delante
@@ -199,7 +202,11 @@ function command(argv) {
       return { expr: call('chain', a[0], { parent: opt.parent, count: num(opt.count, 'count'), len: num(opt.len, 'len'), dyn: !opt['no-dyn'] }), after: r => 'cadena: ' + r.join(' → ') };
     case 'scale': need(1, 'scale <factor>'); return { expr: call('scaleSkeleton', num(a[0], 'factor')), after: show };
     case 'import': {
-      need(1, 'import <png>... [--bone B] [--slot S]');
+      need(1, 'import <png>... [--bone B] [--slot S]  |  import <personaje.svg> [--height H] [--res 2] [--no-pivots] [--no-order] [--only-matched] [--bone B]');
+      if (a.length === 1 && /\.svg$/i.test(a[0])) {
+        const o = { height: num(opt.height, 'height'), res: num(opt.res, 'res'), pivots: !opt['no-pivots'], order: !opt['no-order'], onlyMatched: !!opt['only-matched'], bone: opt.bone };
+        return { expr: call('importSvg', fs.readFileSync(a[0], 'utf8'), o), after: r => r.join('\n') };
+      }
       const items = a.map(f => { const b = fs.readFileSync(f); return [path.basename(f).replace(/\.[^.]+$/, ''), 'data:image/png;base64,' + b.toString('base64')]; });
       if (opt.slot && items.length > 1) throw new Error('--slot solo con un PNG');
       const o = { bone: opt.bone, slot: opt.slot };
