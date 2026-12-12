@@ -1,4 +1,4 @@
-# Guía: preparar las partes PNG para el editor
+# Guía: preparar las partes (PNG o SVG) para el editor
 
 El editor no usa un atlas dibujado a mano. Tú entregas **las partes del personaje por separado** y el editor arma el atlas final al exportar. Si cambias una pose o una parte, solo vuelves a exportar.
 
@@ -42,6 +42,19 @@ Opcionales: armas o accesorios (`espada.png`, `escudo.png`…), ver la sección 
 - **Procreate**: *Compartir › PNG* por capa, o exporta un PSD y usa Photoshop/Photopea.
 - **Aseprite**: *File › Export Sprite Sheet* con *Split Layers* + *Trim*, o un script de exportar capas.
 - **Krita**: *Herramientas › Scripts › Exportar capas*.
+
+## 4b. Un solo SVG con todo el personaje
+
+Si dibujas en vectores no hace falta exportar un PNG por parte: el editor importa **un SVG con el personaje completo** y lo separa solo (**Importar SVG** o arrastrar el `.svg` a la ventana). Ejemplo: [`ejemplo/personaje.svg`](../ejemplo/personaje.svg).
+
+- **Una capa o grupo por parte**, con el nombre de la tabla de la sección 1 (`head`, `armUpperL`…). Se lee la etiqueta de capa de Inkscape, el `id` o el nombre de capa de Illustrator y Figma. No importan mayúsculas, espacios ni guiones (`arm-upper-L` vale).
+- Dibuja el personaje **montado en la pose base**, cada parte en su sitio. El editor **respeta esa posición**: no hay que recortar ni alinear nada.
+- Los grupos con otro nombre (`sombrero`, `espada`) crean **capas nuevas** en el hueso más cercano. Los elementos sueltos sin nombre se ignoran; si el SVG no tiene ningún nombre reconocible, cada grupo de primer nivel pasa a ser una parte.
+- Las capas ocultas no se importan. El **orden del SVG** (lo de abajo en la lista, detrás) pasa a ser el orden de capas.
+- **Articulaciones automáticas** (opcional): pon un círculo pequeño con id `pivot-<hueso>` sobre cada articulación (`pivot-armLowerL` en el codo) y, para los huesos finales, `punta-<hueso>` donde termina. Al importar, los huesos se colocan ahí y apuntan al siguiente pivote. Puedes juntarlos en una capa `pivotes`; no se dibujan.
+- En la ventana de importación eliges el **alto en el editor** (por defecto, el del personaje actual, para que las animaciones encajen) y la **resolución** (1×–4× píxeles de imagen por píxel del editor; 2× queda nítido al exportar a escala 2).
+- Gradientes, trazos, máscaras y filtros se conservan. Las imágenes enlazadas a archivos externos y las fuentes que no estén instaladas no: incrusta las imágenes y convierte el texto a trazos.
+- Volver a importar el SVG después de retocarlo reemplaza las partes y conserva las animaciones. *Deshacer* revierte la importación entera.
 
 ## 5. Huesos personalizados
 
@@ -109,7 +122,7 @@ En **Exportar…** eliges qué capas incluir. Para tener `personaje_espada` y `p
 ## 8. Montar el personaje en el editor
 
 1. Abre `editor.html` (Chrome o Safari). Al abrirse carga el personaje de ejemplo (botón **Ejemplo**). Para partir de cero, **Vacío** borra todo y deja solo el hueso `root`; luego crea tus huesos con *+ Hijo* o *+ Cadena…*.
-2. Arrastra todos los PNG a la ventana (o **Importar PNGs**). Cada archivo reemplaza la capa del mismo nombre.
+2. Arrastra todos los PNG a la ventana (o **Importar PNGs**). Cada archivo reemplaza la capa del mismo nombre. Si tienes un SVG con todo el personaje, arrástralo (o **Importar SVG**, sección 4b).
 3. **Montaje** → *Mover huesos* con *Imágenes fijas* activo: arrastra cada hueso para que su círculo quede sobre la articulación; arrastra la punta para girarlo y ajustar el largo.
 4. *Mover imagen* para corregir la posición de una parte respecto a su hueso.
 5. Codos/rodillas que se vean mal → selecciona la capa del brazo o muslo → **Unir … (malla)** para que se doble con deformación suave.
@@ -145,7 +158,7 @@ La lista completa de comandos está en `node tools/skel.mjs help` y en el skill 
 
 ## Checklist rápida
 
-- [ ] 13 PNG con los nombres de la tabla (+ armas y accesorios, cada uno en su PNG)
+- [ ] 13 PNG con los nombres de la tabla (+ armas y accesorios, cada uno en su PNG), o un SVG con una capa por parte con esos nombres
 - [ ] Pose base, de perfil mirando a la derecha
 - [ ] Fondo transparente, recorte ajustado
 - [ ] Extremos redondeados que pasan la articulación

@@ -40,6 +40,7 @@ Si hay que recortar márgenes: `im.crop(im.getbbox())`.
 ## 2. Flujo en el editor (para guiar al usuario)
 
 1. Abrir `editor.html` en Chrome o Safari. **Ejemplo** carga el personaje de muestra; **Vacío** borra todo (huesos, capas, imágenes y animaciones) y deja solo `root`, para armar un esqueleto propio. Arrastrar los PNG a la ventana. Cada archivo va a la capa con su mismo nombre; si no existe esa capa, crea una nueva en el hueso que tenga ese nombre o en el hueso seleccionado.
+   - **SVG por partes**: *Importar SVG* (o arrastrar un `.svg`) separa un SVG con todo el personaje. Cada grupo o capa cuyo id o etiqueta de Inkscape coincide con una capa o hueso pasa a ser esa parte, rasterizada (1×–4×) y en su posición del SVG; los demás grupos con nombre crean capas en el hueso más cercano. Círculos con id `pivot-<hueso>` y `punta-<hueso>` colocan las articulaciones. El orden del SVG pasa a ser el orden Z. Detalles en `docs/guia-partes.md`, sección 4b.
 2. **Montaje**:
    - Con *Mover huesos* y *Imágenes fijas* activo, colocar cada articulación sobre el dibujo. Arrastrar la punta del hueso lo gira y cambia el largo.
    - *Escalar esqueleto…* adapta el tamaño de todo el esqueleto de una vez.
@@ -116,6 +117,7 @@ node $S heroe.skel.json bone add torso --parent root --rot -90 --len 46
 node $S heroe.skel.json bone copy armUpperL --mirror   # crea armUpperR y sus hijos, reflejados
 node $S heroe.skel.json chain cola --parent torso --count 4 --len 12
 node $S heroe.skel.json import partes/*.png      # cada PNG a la capa (o al hueso) con su nombre
+node $S heroe.skel.json import personaje.svg --res 2   # SVG completo: grupos → partes en su posición; pivot-<hueso> coloca huesos
 node $S heroe.skel.json anim add saludo --frames 12 --fps 12 --loop
 node $S heroe.skel.json pose saludo 6 '{"armUpperL":{"rot":-100},"armLowerL":{"rot":40}}'
 node $S heroe.skel.json info                     # árbol de huesos, capas, animaciones y keys
@@ -129,7 +131,7 @@ Comandos:
 | --- | --- |
 | Proyecto | `new [--example]`, `info [--json]`, `get [ruta]` |
 | Huesos | `bone add <n> [--parent --x --y --rot --len --color --dyn r,a --lim min,max]`, `bone set <n> [mismo + --keep-images; off quita color, dyn o lim]`, `bone del <n> [--keep-children]`, `bone rename <n> <nuevo>`, `bone copy <n> [--mirror]`, `chain <base> [--parent --count --len --no-dyn]`, `scale <factor>` |
-| Capas | `import <png>... [--bone --slot]`, `part <capa> [--ox --oy --rot --scale --px --py --bone --blend]`, `slot <capa> [--bone --hide --show --rename]`, `slot del <capa>`, `order c1,c2,…` (de atrás hacia delante), `fuse <a> <b>`, `unfuse <capa>` |
+| Capas | `import <png>... [--bone --slot]`, `import <archivo.svg> [--height --res --no-pivots --no-order --only-matched --bone]`, `part <capa> [--ox --oy --rot --scale --px --py --bone --blend]`, `slot <capa> [--bone --hide --show --rename]`, `slot del <capa>`, `order c1,c2,…` (de atrás hacia delante), `fuse <a> <b>`, `unfuse <capa>` |
 | Animación | `anim list/add/set/del/rename`, `key <anim> <frame> <hueso> [--rot --x --y --sx --sy --ease --limit]`, `pose <anim> <frame> '<json>'`, `key del <anim> <frame> [hueso]`, `copypose <anim> <f> <anim2> <f2> [--mirror]`, `attach <anim> <f> <hueso> <padre\|none>`, `vis <anim> <f> <capa> on\|off`, `zorder <anim> <f> c1,c2,…` |
 | Ver y exportar | `render <png> [--anim --frame --scale --labels --no-bones --no-bg]`, `sheet <anim> <png> [--scale --step --cols]`, `export spritekit\|atlas\|spine <carpeta> [--anims --scale --pixel --name --exclude]` |
 | Avanzado | `eval '<js>'` (tiene `skel`, `P`, `bone()`, `setKeyVals()`… y devuelve JSON), `batch <archivo\|->`, `--dry-run` |

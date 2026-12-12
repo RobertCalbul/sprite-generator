@@ -1,0 +1,31 @@
+<!-- Personaje de ejemplo para «Importar SVG»: una capa o grupo por parte, con el nombre de la capa del editor, y marcadores de articulación en la capa «pivotes». -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="300mm" height="500mm" viewBox="0 0 300 500">
+ <defs><linearGradient id="gr"><stop offset="0" stop-color="#5aa9e6"/><stop offset="1" stop-color="#2b5f8a"/></linearGradient></defs>
+ <style>.piel{fill:#f2c48d;stroke:#3b2a1d;stroke-width:4}</style>
+ <g inkscape:groupmode="layer" inkscape:label="Capa 1" id="layer1">
+  <g inkscape:label="armUpperR" id="g11"><rect x="140" y="110" width="22" height="70" rx="11" fill="#4682b4" stroke="#222" stroke-width="3"/></g>
+  <g inkscape:label="armLowerR" id="g12"><rect x="141" y="170" width="20" height="70" rx="10" class="piel"/></g>
+  <g inkscape:label="legUpperR"><rect x="138" y="270" width="26" height="90" rx="13" fill="#363950"/></g>
+  <g inkscape:label="legLowerR"><rect x="139" y="350" width="24" height="100" rx="12" fill="#363950"/></g>
+  <g inkscape:label="footR"><rect x="140" y="440" width="50" height="20" rx="10" fill="#222"/></g>
+  <g inkscape:label="legUpperL" transform="translate(10,0)"><rect x="128" y="270" width="26" height="90" rx="13" fill="#4a4e69"/></g>
+  <g inkscape:label="legLowerL"><rect x="139" y="350" width="24" height="100" rx="12" fill="#4a4e69"/></g>
+  <g inkscape:label="footL"><rect x="140" y="440" width="50" height="20" rx="10" fill="#2b2b2b"/></g>
+  <g inkscape:label="torso"><rect x="120" y="100" width="60" height="180" rx="28" fill="url(#gr)" stroke="#222" stroke-width="4"/></g>
+  <g inkscape:label="head" transform="rotate(10 150 70)"><ellipse cx="150" cy="70" rx="38" ry="40" class="piel"/><circle cx="168" cy="62" r="5" fill="#222"/></g>
+  <g id="sombrero"><path d="M105 40 L195 40 L175 5 L125 5 Z" fill="#a33"/></g>
+  <g inkscape:label="armUpperL"><rect x="140" y="110" width="22" height="70" rx="11" fill="#5aa9e6" stroke="#222" stroke-width="3"/></g>
+  <g inkscape:label="armLowerL"><rect x="141" y="170" width="20" height="70" rx="10" class="piel"/></g>
+  </g>
+ <g inkscape:label="pivotes" inkscape:groupmode="layer">
+  <circle id="pivot-root" cx="150" cy="280" r="3" fill="red"/>
+  <circle id="pivot-torso" cx="150" cy="275" r="3" fill="red"/>
+  <circle id="pivot-head" cx="150" cy="110" r="3" fill="red"/>
+  <circle id="pivot-armUpperL" cx="151" cy="120" r="3"/><circle id="pivot-armUpperR" cx="151" cy="120" r="3"/>
+  <circle id="pivot-armLowerL" cx="151" cy="175" r="3"/><circle id="pivot-armLowerR" cx="151" cy="175" r="3"/>
+  <circle id="punta-armLowerL" cx="151" cy="235" r="3"/>
+  <circle id="pivot-legUpperL" cx="151" cy="280" r="3"/><circle id="pivot-legUpperR" cx="151" cy="280" r="3"/>
+  <circle id="pivot-legLowerL" cx="151" cy="355" r="3"/><circle id="pivot-legLowerR" cx="151" cy="355" r="3"/>
+  <circle id="pivot-footL" cx="151" cy="448" r="3"/><circle id="pivot-footR" cx="151" cy="448" r="3"/>
+ </g>
+</svg>
