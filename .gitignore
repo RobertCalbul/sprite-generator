@@ -1,0 +1,11 @@
+
+# Compilaciones locales: nunca se suben (regla de Robert, 13 dic 2026).
+build/
+DerivedData/
+.build/
+*.xcarchive
+*.ipa
+*.dSYM/
+*.dSYM.zip
+xcuserdata/
+*.xcresult
